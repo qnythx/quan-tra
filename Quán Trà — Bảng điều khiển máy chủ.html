@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quán Trà — Bảng điều khiển máy chủ</title>
+<style>
+  :root{
+    --bg:#131715;
+    --sidebar:#171c19;
+    --surface:#1c221e;
+    --surface-2:#222925;
+    --border:#2c3530;
+    --border-strong:#39453e;
+    --text:#ede8df;
+    --muted:#96a09a;
+    --dim:#6c7670;
+    --tea:#c7a474;      /* trà rang / hổ phách dịu */
+    --tea-dim:#8f7550;
+    --matcha:#6e9e82;   /* xanh trà celadon */
+    --matcha-bg:rgba(110,158,130,0.14);
+    --danger:#c2665a;
+    --radius:10px;
+    --radius-sm:7px;
+    --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --serif:Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+
+  /* Auth & Server Picker screens */
+  .screen{min-height:100vh;display:none;flex-direction:column}
+  .screen.active{display:flex}
+  .auth-wrap{
+    flex:1;display:flex;align-items:center;justify-content:center;padding:24px;
+    background:radial-gradient(640px 420px at 50% 0%,rgba(199,164,116,0.08),transparent 65%),var(--bg);
+  }
+  .auth-card{
+    width:100%;max-width:420px;background:var(--surface);border:1px solid var(--border-strong);
+    border-radius:14px;padding:32px 28px;text-align:center;
+    box-shadow:0 24px 60px rgba(0,0,0,0.42);
+  }
+  .auth-logo{
+    width:52px;height:52px;margin:0 auto 16px;border-radius:12px;
+    background:linear-gradient(145deg,#2a332d,#1e2521);border:1px solid var(--border-strong);
+    display:flex;align-items:center;justify-content:center;color:var(--tea);
+  }
+  .auth-card h1{margin:0;font-family:var(--serif);font-size:24px;color:var(--text)}
+  .auth-card p{margin:10px 0 24px;font-size:13.5px;color:var(--muted);line-height:1.55}
+  .btn-discord{
+    width:100%;display:inline-flex;align-items:center;justify-content:center;gap:10px;
+    padding:11px 16px;border-radius:var(--radius-sm);border:1px solid #6b76f8;
+    background:#5865f2;color:#fff;font-weight:600;font-size:14px;cursor:pointer;
+    transition:background .15s,border-color .15s;
+  }
+  .btn-discord:hover{background:#4752c4;border-color:#5865f2}
+  .auth-foot{margin-top:18px;padding-top:14px;border-top:1px solid var(--border);font-size:12px;color:var(--dim);line-height:1.5}
+  .auth-link{background:none;border:none;color:var(--tea);cursor:pointer;text-decoration:underline;padding:0;font-size:12px}
+
+  .picker-top{
+    height:60px;padding:0 28px;border-bottom:1px solid var(--border);background:var(--sidebar);
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+  }
+  .picker-user{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text)}
+  .picker-user .meta{color:var(--dim);font-size:11.5px}
+  .picker-body{max-width:960px;width:100%;margin:0 auto;padding:34px 24px 60px}
+  .picker-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+  .picker-head h1{margin:0;font-family:var(--serif);font-size:26px}
+  .picker-head p{margin:5px 0 0;color:var(--muted);font-size:13.5px}
+  .guild-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+  .guild-card{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:18px;display:flex;flex-direction:column;gap:14px;
+    transition:border-color .15s,background .15s;
+  }
+  .guild-card:hover{border-color:var(--border-strong);background:#1f2622}
+  .guild-row{display:flex;align-items:center;gap:12px}
+  .guild-av{
+    width:46px;height:46px;border-radius:11px;flex:0 0 46px;
+    background:#262e29;border:1px solid var(--border-strong);color:var(--tea);
+    display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:700;font-size:17px;
+  }
+  .guild-av.uninvited{color:var(--dim);background:#191e1b}
+  .guild-name{font-weight:600;font-size:15px;color:var(--text)}
+  .guild-sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .guild-badge{
+    display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--matcha);
+  }
+  .guild-badge.off{color:var(--dim)}
+  .guild-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:12px;border-top:1px solid var(--border)}
+
+  .app{display:none;min-height:100vh}
+  .app.active{display:flex}
+
+  /* Layout */
+  .app{display:flex;min-height:100vh}
+  .sidebar{
+    width:248px;flex:0 0 248px;background:var(--sidebar);
+    border-right:1px solid var(--border);
+    display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto;
+    z-index:40;transition:transform .22s ease;
+  }
+  .brand{
+    padding:18px 18px 14px;border-bottom:1px solid var(--border);
+    display:flex;align-items:center;gap:11px;
+  }
+  .brand-mark{
+    width:34px;height:34px;border-radius:8px;
+    background:linear-gradient(145deg,#2a332d,#1e2521);
+    border:1px solid var(--border-strong);
+    display:flex;align-items:center;justify-content:center;color:var(--tea);flex:0 0 34px;
+  }
+  .brand-name{font-family:var(--serif);font-size:17px;font-weight:700;letter-spacing:.2px;color:var(--text);line-height:1.1}
+  .brand-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+  .server-picker{padding:12px 14px 6px}
+  .server-picker label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin-bottom:6px;padding-left:2px}
+  .server-select{
+    width:100%;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:8px 10px;color:var(--text);cursor:pointer;outline:none;
+  }
+  .server-select:focus{border-color:var(--tea)}
+
+  .nav-group{padding:10px 10px 4px}
+  .nav-label{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.09em;color:var(--dim);padding:6px 10px 4px}
+  .nav-item{
+    width:100%;display:flex;align-items:center;justify-content:space-between;gap:9px;
+    padding:8px 10px;border-radius:var(--radius-sm);border:1px solid transparent;
+    background:transparent;color:var(--muted);cursor:pointer;text-align:left;
+    transition:background .15s,color .15s,border-color .15s;margin-bottom:2px;
+  }
+  .nav-item:hover{background:rgba(255,255,255,0.035);color:var(--text)}
+  .nav-item.active{background:var(--surface-2);color:var(--text);border-color:var(--border-strong)}
+  .nav-item .left{display:flex;align-items:center;gap:9px;min-width:0}
+  .nav-item svg{width:16px;height:16px;flex:0 0 16px;opacity:.82}
+  .nav-item.active svg{color:var(--tea);opacity:1}
+  .nav-dot{width:6px;height:6px;border-radius:50%;background:var(--matcha);flex:0 0 6px}
+  .nav-dot.off{background:#434c47}
+
+  .sidebar-footer{
+    margin-top:auto;padding:12px 14px;border-top:1px solid var(--border);
+    display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);
+  }
+  .avatar-sq{
+    width:30px;height:30px;border-radius:7px;background:#262e29;border:1px solid var(--border-strong);
+    display:flex;align-items:center;justify-content:center;color:var(--tea);font-weight:700;font-size:12px;
+  }
+
+  /* Main area */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .topbar{
+    height:56px;padding:0 24px;border-bottom:1px solid var(--border);
+    background:rgba(19,23,21,0.92);position:sticky;top:0;z-index:30;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+  }
+  .topbar-left{display:flex;align-items:center;gap:12px;min-width:0}
+  .menu-btn{
+    display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);
+    width:34px;height:34px;align-items:center;justify-content:center;cursor:pointer;color:var(--text);
+  }
+  .crumb{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crumb strong{color:var(--text);font-weight:600}
+  .topbar-right{display:flex;align-items:center;gap:10px}
+  .status-pill{
+    display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);
+    padding:5px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--border);
+  }
+  .status-pill .pulse{width:7px;height:7px;border-radius:50%;background:var(--matcha)}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    padding:7px 13px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);
+    background:var(--surface-2);color:var(--text);font-weight:500;cursor:pointer;
+    transition:background .15s,border-color .15s,opacity .15s;
+  }
+  .btn:hover{background:#29322d;border-color:#46544c}
+  .btn-primary{background:var(--tea);color:#171510;border-color:var(--tea);font-weight:600}
+  .btn-primary:hover{background:#d4b488;border-color:#d4b488}
+  .btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn-ghost:hover{background:rgba(255,255,255,0.04);color:var(--text)}
+  .btn-sm{padding:5px 10px;font-size:12.5px}
+
+  .content{padding:24px;max-width:1080px;width:100%;margin:0 auto 88px}
+  .page-head{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border);
+  }
+  .page-head h1{margin:0;font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:.1px}
+  .page-head p{margin:5px 0 0;color:var(--muted);font-size:13.5px;max-width:640px}
+
+  /* Summary stats */
+  .stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:14px 16px;
+  }
+  .stat-k{font-size:12px;color:var(--muted)}
+  .stat-v{font-size:22px;font-weight:700;margin-top:4px;color:var(--text);font-variant-numeric:tabular-nums}
+  .stat-v span{font-size:12.5px;font-weight:500;color:var(--dim);margin-left:4px}
+
+  /* Filter row */
+  .filter-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tab{
+    padding:6px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);
+    background:transparent;color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;
+  }
+  .tab:hover{color:var(--text)}
+  .tab.active{background:var(--surface-2);color:var(--text);border-color:var(--tea-dim)}
+  .search-input{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:7px 11px;min-width:210px;outline:none;color:var(--text);
+  }
+  .search-input:focus{border-color:var(--tea)}
+
+  /* Module cards grid (Dyno style) */
+  .modules-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+  .mod-card{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:16px;display:flex;flex-direction:column;gap:12px;
+    transition:border-color .15s,background .15s;
+  }
+  .mod-card:hover{border-color:var(--border-strong);background:#1f2622}
+  .mod-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .mod-icon{
+    width:36px;height:36px;border-radius:8px;background:var(--surface-2);
+    border:1px solid var(--border);display:flex;align-items:center;justify-content:center;
+    color:var(--tea);flex:0 0 36px;
+  }
+  .mod-title{font-weight:600;font-size:14.5px;color:var(--text);margin:0}
+  .mod-cat{font-size:11.5px;color:var(--dim);margin-top:2px}
+  .mod-desc{font-size:13px;color:var(--muted);margin:0;line-height:1.45;flex:1}
+  .mod-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border)}
+  .state-text{font-size:12px;color:var(--dim)}
+  .state-text.on{color:var(--matcha)}
+
+  /* Toggle switch */
+  .switch{position:relative;display:inline-block;width:40px;height:22px;flex:0 0 40px;cursor:pointer}
+  .switch input{opacity:0;width:0;height:0}
+  .slider{
+    position:absolute;inset:0;background:#313934;border:1px solid #424d47;
+    border-radius:999px;transition:background .18s,border-color .18s;
+  }
+  .slider::before{
+    content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;border-radius:50%;
+    background:#c9c5bc;transition:transform .18s ease,background .18s;
+  }
+  .switch input:checked + .slider{background:var(--matcha);border-color:var(--matcha)}
+  .switch input:checked + .slider::before{transform:translateX(18px);background:#fff}
+
+  /* Settings form panels */
+  .panel{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    margin-bottom:16px;overflow:hidden;
+  }
+  .panel-head{
+    padding:14px 18px;border-bottom:1px solid var(--border);
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+  }
+  .panel-head h2{margin:0;font-size:15px;font-weight:600}
+  .panel-head p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+  .panel-body{padding:18px}
+
+  .setting-row{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:20px;
+    padding:14px 0;border-bottom:1px solid var(--border);
+  }
+  .setting-row:first-child{padding-top:0}
+  .setting-row:last-child{padding-bottom:0;border-bottom:none}
+  .setting-info{flex:1;min-width:0}
+  .setting-title{font-weight:600;font-size:13.5px;color:var(--text)}
+  .setting-desc{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.45}
+  .setting-ctrl{flex:0 0 auto;min-width:220px;max-width:360px;width:44%}
+  .setting-ctrl.narrow{min-width:auto;width:auto}
+
+  .field{margin-bottom:14px}
+  .field:last-child{margin-bottom:0}
+  .field label{display:block;font-size:12.5px;font-weight:600;color:var(--text);margin-bottom:6px}
+  .field .hint{font-size:11.5px;color:var(--dim);margin-top:5px}
+  .input,.select,.textarea{
+    width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:8px 11px;color:var(--text);outline:none;transition:border-color .15s;
+  }
+  .input:focus,.select:focus,.textarea:focus{border-color:var(--tea)}
+  .textarea{min-height:84px;resize:vertical;line-height:1.45}
+
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .chip{
+    display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:6px;
+    background:var(--surface-2);border:1px solid var(--border-strong);font-size:12px;color:var(--muted);
+    cursor:pointer;user-select:none;
+  }
+  .chip.selected{background:var(--matcha-bg);border-color:var(--matcha);color:var(--text)}
+
+  /* Discord Preview */
+  .dc-preview{
+    background:#2b2d31;border:1px solid #1e1f22;border-radius:8px;padding:14px 16px;
+    font-size:13.5px;color:#dbdee1;margin-top:10px;
+  }
+  .dc-msg{display:flex;gap:12px;align-items:flex-start}
+  .dc-av{
+    width:36px;height:36px;border-radius:50%;background:#3c4740;color:var(--tea);
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:0 0 36px;
+  }
+  .dc-meta{display:flex;align-items:center;gap:6px}
+  .dc-author{font-weight:600;color:#f2f3f5}
+  .dc-tag{background:#5865f2;color:#fff;font-size:9.5px;font-weight:700;padding:1px 4px;border-radius:3px}
+  .dc-time{font-size:11px;color:#949ba4}
+  .dc-body{margin-top:3px;line-height:1.4;color:#dbdee1}
+  .dc-nick{display:inline-block;margin-top:10px;padding:6px 10px;border-radius:6px;background:#232428;border:1px solid #383a40;font-size:12.5px;color:#f2f3f5}
+
+  /* Simple table for autoresponder / custom rules */
+  .rule-table{width:100%;border-collapse:collapse;font-size:13px}
+  .rule-table th,.rule-table td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  .rule-table th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:600}
+  .rule-table tr:last-child td{border-bottom:none}
+  .code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:var(--bg);border:1px solid var(--border);padding:2px 6px;border-radius:5px;color:var(--tea)}
+
+  /* Sticky Save Bar (Dyno style) */
+  .save-bar{
+    position:fixed;left:248px;right:0;bottom:0;z-index:50;
+    background:#1b221e;border-top:1px solid var(--border-strong);
+    padding:12px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+    transform:translateY(105%);transition:transform .2s ease;
+    box-shadow:0 -8px 24px rgba(0,0,0,0.38);
+  }
+  .save-bar.show{transform:translateY(0)}
+  .save-bar span{font-size:13px;color:var(--text)}
+  .save-bar .actions{display:flex;gap:8px}
+
+  .toast{
+    position:fixed;right:20px;bottom:76px;z-index:60;
+    background:#212924;border:1px solid var(--matcha);color:var(--text);
+    padding:9px 14px;border-radius:var(--radius-sm);font-size:13px;
+    opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s;
+  }
+  .toast.show{opacity:1;transform:translateY(0)}
+
+  .backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:35}
+  .backdrop.show{display:block}
+
+  @media (max-width: 900px){
+    .stats-row{grid-template-columns:repeat(2,1fr)}
+    .grid-2{grid-template-columns:1fr}
+    .setting-row{flex-direction:column}
+    .setting-ctrl{width:100%;max-width:none;min-width:0}
+  }
+  @media (max-width: 760px){
+    .sidebar{position:fixed;left:0;top:0;transform:translateX(-100%)}
+    .sidebar.open{transform:translateX(0)}
+    .menu-btn{display:inline-flex}
+    .save-bar{left:0}
+    .content{padding:16px}
+    .topbar{padding:0 14px}
+    .status-pill{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="backdrop" id="backdrop" onclick="toggleMenu(false)"></div>
+
+<!-- STAGE 1: DISCORD OAUTH2 LOGIN -->
+<section class="screen active" id="screen-login">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 9h11v5a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V9z"/>
+          <path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2"/>
+          <path d="M8 5c0 1.2 1 1.6 1 2.8M12 4.5c0 1.3 1 1.7 1 3"/>
+        </svg>
+      </div>
+      <h1>Quán Trà</h1>
+      <p>Đăng nhập bằng tài khoản Discord để xem các máy chủ bạn có quyền quản lý và cấu hình bot trực tiếp trên web.</p>
+      <button class="btn-discord" onclick="startDiscordOAuth()">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+          <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+        </svg>
+        Đăng nhập bằng Discord
+      </button>
+      <div class="auth-foot">
+        Quyền truy cập OAuth2 chỉ đọc: <span class="code">identify</span> và <span class="code">guilds</span>.<br>
+        <span id="oauthErrNote" style="color:var(--danger)"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STAGE 2: SERVER PICKER -->
+<section class="screen" id="screen-picker">
+  <header class="picker-top">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 9h11v5a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V9z"/>
+          <path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2"/>
+          <path d="M8 5c0 1.2 1 1.6 1 2.8M12 4.5c0 1.3 1 1.7 1 3"/>
+        </svg>
+      </div>
+      <span class="brand-name">Quán Trà</span>
+    </div>
+    <div class="picker-user">
+      <div class="avatar-sq" id="pickerAv">Q</div>
+      <div>
+        <div id="pickerUserName" style="font-weight:600;line-height:1.15">qnythx</div>
+        <div class="meta">Đã đăng nhập qua Discord</div>
+      </div>
+      <button class="btn btn-sm btn-ghost" onclick="logout()">Đăng xuất</button>
+    </div>
+  </header>
+
+  <main class="picker-body">
+    <div class="picker-head">
+      <div>
+        <h1>Chọn máy chủ để thiết lập</h1>
+        <p>Chỉ hiển thị các máy chủ bạn có quyền Quản trị viên hoặc Quản lý máy chủ.</p>
+      </div>
+      <input class="search-input" id="pickerSearch" placeholder="Tìm máy chủ..." oninput="renderPicker()">
+    </div>
+    <div class="guild-grid" id="guildGrid"></div>
+  </main>
+</section>
+
+<!-- STAGE 3: SERVER SETUP DASHBOARD -->
+<div class="app" id="screen-app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 9h11v5a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V9z"/>
+          <path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2"/>
+          <path d="M8 5c0 1.2 1 1.6 1 2.8M12 4.5c0 1.3 1 1.7 1 3"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">Quán Trà</div>
+        <div class="brand-sub">Cài đặt máy chủ</div>
+      </div>
+    </div>
+
+    <div class="server-picker">
+      <label for="guildSelect">Máy chủ đang cấu hình</label>
+      <select id="guildSelect" class="server-select" onchange="switchGuild(this.value)"></select>
+    </div>
+
+    <nav id="sidebarNav"></nav>
+
+    <div class="sidebar-footer">
+      <div class="avatar-sq">Q</div>
+      <div style="min-width:0">
+        <div style="color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Quản trị viên</div>
+        <div style="font-size:11px;color:var(--dim)">Quyền: Owner / Admin</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="menu-btn" onclick="toggleMenu()" aria-label="Mở menu">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="crumb" id="breadcrumb">Quán Trà / <strong>Tổng quan</strong></div>
+      </div>
+      <div class="topbar-right">
+        <div class="status-pill"><span class="pulse"></span>Bot đang hoạt động</div>
+        <button class="btn btn-sm" onclick="backToPicker()">Đổi máy chủ</button>
+        <button class="btn btn-sm" onclick="exportConfig()">Xuất JSON</button>
+      </div>
+    </header>
+
+    <main class="content" id="viewRoot"></main>
+  </div>
+</div>
+
+<!-- STICKY SAVE BAR -->
+<div class="save-bar" id="saveBar">
+  <span>Bạn có thay đổi chưa lưu.</span>
+  <div class="actions">
+    <button class="btn btn-ghost" onclick="discardChanges()">Hoàn tác</button>
+    <button class="btn btn-primary" onclick="saveChanges()">Lưu cài đặt</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// Monoline SVG icons (no emojis)
+const ICONS = {
+  grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  door: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7"/><path d="M10 12h10M17 9l3 3-3 3"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/></svg>',
+  msg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6z"/></svg>',
+  ticket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.5a1.5 1.5 0 0 0 0 3V16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5a1.5 1.5 0 0 0 0-3V8z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M15 4l5 5-4 2-4 4-2 5-2-2-4 4 4-4-2-2 5-2 4-4 2-4z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>',
+  hash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 9h14M4 15h14M10 4L8 20M16 4l-2 16"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.5a4.5 4.5 0 0 1 5 4.5"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6V3z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l9 16H3L12 4z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/></svg>'
+};
+
+let CHANNELS = [];
+let ROLES = [];
+
+const MODULES = [
+  { id:"general", name:"Cài đặt chung", cat:"Cơ bản", icon:"sliders", desc:"Tiền tố lệnh, ngôn ngữ phản hồi, kênh không cần prefix và vai trò quản trị bot." },
+  { id:"afk", name:"AFK", cat:"Tiện ích", icon:"clock", desc:"Tự đổi biệt danh khi vắng mặt, gửi lời nhắn tự động khi có người tag và quản lý kênh bỏ qua." },
+  { id:"welcome", name:"Chào mừng & Rời", cat:"Cơ bản", icon:"door", desc:"Gửi lời chào, tạm biệt thành viên mới, cấp vai trò tự động và tùy chỉnh nội dung." },
+  { id:"automod", name:"Tự kiểm duyệt", cat:"Quản trị", icon:"shield", desc:"Chặn spam, lọc liên kết, từ khóa cấm, in hoa quá mức và tự động cảnh cáo." },
+  { id:"autoresponder", name:"Phản hồi tự động", cat:"Quản trị", icon:"msg", desc:"Thiết lập từ khóa để bot tự trả lời ngắn gọn hoặc gửi hướng dẫn trong kênh." },
+  { id:"ticket", name:"Hỗ trợ (Ticket)", cat:"Tiện ích", icon:"ticket", desc:"Tạo kênh hỗ trợ riêng, chọn danh mục lưu trữ, vai trò hỗ trợ và ghi lại lịch sử." },
+  { id:"sticky", name:"Tin nhắn ghim cuối", cat:"Tiện ích", icon:"pin", desc:"Giữ một tin nhắn thông báo luôn nằm ở dưới cùng của kênh trò chuyện." },
+  { id:"voicemaster", name:"Phòng thoại tạm", cat:"Tiện ích", icon:"mic", desc:"Tự tạo phòng thoại riêng khi thành viên vào kênh chờ và xóa khi trống." },
+  { id:"honeypot", name:"Kênh bẫy spam", cat:"Quản trị", icon:"alert", desc:"Tự động xử lý tài khoản bot/spam khi gửi tin nhắn vào kênh bẫy." },
+  { id:"logging", name:"Nhật ký máy chủ", cat:"Quản trị", icon:"file", desc:"Ghi lại tin nhắn đã xóa, chỉnh sửa, thay đổi vai trò và lượt vào ra máy chủ." },
+  { id:"membercount", name:"Đếm thành viên", cat:"Cơ bản", icon:"users", desc:"Hiển thị tổng số thành viên, người dùng và bot trên tên kênh thống kê." },
+  { id:"roles", name:"Panel vai trò", cat:"Tiện ích", icon:"layers", desc:"Cho phép thành viên tự nhận vai trò thông qua nút bấm trong kênh." },
+  { id:"counting", name:"Đếm số", cat:"Cộng đồng", icon:"hash", desc:"Trò chơi đếm số liên tiếp, chặn gửi trùng người và tự xử lý khi đếm sai." },
+  { id:"wordchain", name:"Nối từ", cat:"Cộng đồng", icon:"book", desc:"Kênh nối từ tiếng Việt, kiểm tra từ lặp lại và lưu kỷ lục chuỗi dài nhất." },
+  { id:"partner", name:"Đối tác (Partner)", cat:"Cộng đồng", icon:"users", desc:"Quản lý kênh đăng đối tác, danh sách partner và mẫu quảng cáo của máy chủ." },
+  { id:"globalchat", name:"Chat liên server", cat:"Cộng đồng", icon:"msg", desc:"Kết nối một kênh để trò chuyện xuyên suốt giữa các máy chủ có Quán Trà." },
+  { id:"announce", name:"Thông báo", cat:"Quản trị", icon:"file", desc:"Gửi thông báo nhanh từ web đến đúng kênh trên máy chủ Discord." }
+];
+
+const DEFAULT_CONFIG = () => ({
+  enabled: {
+    general:true, afk:false, welcome:false, automod:false, autoresponder:false,
+    ticket:false, sticky:false, voicemaster:false, honeypot:false, logging:false,
+    membercount:false, roles:false, counting:false, wordchain:false,
+    partner:false, globalchat:false, announce:false
+  },
+  general: {
+    prefix:"t!", language:"vi", noprefix_channels:[],
+    admin_roles:[], delete_command:false
+  },
+  afk: {
+    change_nickname:false,
+    nickname_prefix:"[AFK] ",
+    auto_clear:true,
+    reply_message:"",
+    dm_on_mention:false,
+    keep_reason_limit:120,
+    ignored_channels:[],
+    allowed_roles:[],
+    reset_nick_on_return:true
+  },
+  welcome: {
+    welcome_channel:"",
+    welcome_message:"",
+    leave_channel:"",
+    leave_message:"",
+    autorole:"",
+    send_dm:false
+  },
+  automod: {
+    anti_spam:false, anti_invite:false, anti_links:false, anti_caps:false,
+    spam_limit:5, banned_words:"",
+    punishment:"timeout", timeout_minutes:10, ignored_channels:[]
+  },
+  autoresponder: {
+    rules:[]
+  },
+  ticket: {
+    panel_channel:"", category:"", support_role:"",
+    transcript_channel:"", max_open:1, close_confirm:true
+  },
+  sticky: {
+    channel:"", delay_seconds:10,
+    content:""
+  },
+  voicemaster: {
+    creator_channel:"", category:"",
+    default_limit:5, name_template:""
+  },
+  honeypot: {
+    channel:"", action:"softban", delete_messages:true, log_channel:""
+  },
+  logging: {
+    channel:"", msg_delete:false, msg_edit:false, member_join:false,
+    member_leave:false, role_update:false, mod_actions:false
+  },
+  membercount: {
+    total_channel:"", users_channel:"", bots_channel:"",
+    update_minutes:10
+  },
+  roles: {
+    panel_channel:"", title:"", mode:"multiple",
+    available:[]
+  },
+  counting: {
+    channel:"", allow_same_user:false, reset_on_fail:true, react_check:true
+  },
+  wordchain: {
+    channel:"", prevent_repeat:true, min_length:2, auto_reset_round:true
+  },
+  partner: {
+    channel:"", list_channel:"", server_ad:"", total:0
+  },
+  globalchat: {
+    channel:""
+  },
+  announce: {
+    channel:"", title:"", content:""
+  }
+});
+
+// ====== CẤU HÌNH KẾT NỐI BACKEND (GitHub Pages) ======
+// Dán link HTTPS của Cloudflare Tunnel / server bot (KHÔNG có dấu / ở cuối)
+// Ví dụ: const API_BASE = "https://abc-xyz.trycloudflare.com";
+// Để trống "" nếu mở trực tiếp từ bot (http://127.0.0.1:8081/setup)
+const API_BASE = "";
+const apiUrl = (p) => (API_BASE ? API_BASE.replace(/\/$/, "") : "") + p;
+// =====================================================
+
+const OAUTH_CLIENT_ID = "1290897150968074311";
+let GUILDS = [];
+const STORAGE_KEY = "quantra_server_setup_v2";
+let store = { guildId: "", guilds: {} };
+let activePage = "overview";
+let overviewCat = "Tất cả";
+let overviewSearch = "";
+let draft = DEFAULT_CONFIG();
+let dirty = false;
+
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function esc(s){ return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
+function currentGuild(){ return GUILDS.find(g=>g.id===store.guildId) || GUILDS[0]; }
+
+function setDirty(v=true){
+  dirty = v;
+  document.getElementById("saveBar").classList.toggle("show", dirty);
+}
+async function saveChanges(){
+  const gid = store.guildId;
+  try {
+    const r = await fetch(apiUrl(`/setup/api/guild/${encodeURIComponent(gid)}/config`), { credentials: "include",
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(draft)
+    });
+    const d = await r.json();
+    if(!d.ok){ showToast("Lỗi lưu: " + (d.error || r.status)); return; }
+    store.guilds[gid] = clone(draft);
+    setDirty(false);
+    renderSidebar();
+    showToast("Đã lưu cài đặt thật cho " + currentGuild().name + ".");
+  } catch(e){
+    showToast("Không kết nối được server để lưu.");
+  }
+}
+function discardChanges(){
+  draft = clone(store.guilds[store.guildId]);
+  setDirty(false);
+  render();
+  showToast("Đã hoàn tác thay đổi.");
+}
+function switchGuild(id){
+  store.guildId = id;
+  draft = clone(store.guilds[id]);
+  setDirty(false);
+  render();
+}
+function navigate(page){
+  activePage = page;
+  toggleMenu(false);
+  render();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+function toggleMenu(force){
+  const sb = document.getElementById("sidebar");
+  const bd = document.getElementById("backdrop");
+  const open = typeof force === "boolean" ? force : !sb.classList.contains("open");
+  sb.classList.toggle("open", open);
+  bd.classList.toggle("show", open);
+}
+function showToast(msg){
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window._t);
+  window._t = setTimeout(()=>el.classList.remove("show"), 2400);
+}
+function exportConfig(){
+  const blob = new Blob([JSON.stringify(draft, null, 2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `quantra_${store.guildId}_config.json`;
+  a.click();
+  showToast("Đã xuất tệp cấu hình JSON.");
+}
+
+
+const ACTION_MODULE = {
+  welcome_test: "welcome",
+  ticket_panel: "ticket",
+  sticky_send: "sticky",
+  voicemaster_create: "voicemaster",
+  voicemaster_interface: "voicemaster",
+  honeypot_panel: "honeypot",
+  roles_panel: "roles",
+  counting_guide: "counting",
+  wordchain_guide: "wordchain",
+  partner_send: "partner",
+  globalchat_apply: "globalchat",
+  announce_send: "announce"
+};
+
+function actionBtn(action, label, modId, primary=true){
+  const off = draft.enabled && draft.enabled[modId] === false;
+  const cls = primary ? "btn btn-primary" : "btn";
+  const sty = off ? ' style="opacity:0.45;cursor:not-allowed" title="Tính năng đang tắt — hãy bật công tắc trước"' : "";
+  const dis = off ? " disabled" : "";
+  return `<button class="${cls}"${dis}${sty} onclick="runSetupAction('${action}')">${label}</button>`;
+}
+
+function offHint(modId){
+  return (draft.enabled && draft.enabled[modId] === false)
+    ? `<span style="color:var(--muted);font-size:12.5px;align-self:center">Đang tắt — bật công tắc phía trên để gửi vào kênh.</span>`
+    : "";
+}
+
+async function runSetupAction(action, extra={}){
+  const gid = store.guildId;
+  if(!gid) return showToast("Chưa chọn máy chủ.");
+  const modId = ACTION_MODULE[action];
+  if(modId && draft.enabled && draft.enabled[modId] === false){
+    return showToast("Tính năng này đang tắt. Hãy bật công tắc trước khi gửi vào kênh.");
+  }
+  showToast("Đang gửi yêu cầu tới Discord...");
+  try {
+    const r = await fetch(apiUrl(`/setup/api/guild/${encodeURIComponent(gid)}/action`), { credentials: "include",
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ action, config: draft, ...extra })
+    });
+    const d = await r.json();
+    if(!d.ok){ showToast("Lỗi: " + (d.error || r.status)); return; }
+    showToast(d.message || "Đã thực hiện thành công trên Discord.");
+  } catch(e){
+    showToast("Không kết nối được tới bot.");
+  }
+}
+
+function toggleModule(id, checked){
+  draft.enabled[id] = checked;
+  setDirty(true);
+  renderSidebar();
+  if(activePage === "overview") renderView();
+  else renderView();
+}
+function updateField(section, key, value){
+  draft[section][key] = value;
+  setDirty(true);
+  if(section === "afk") refreshAfkPreview();
+}
+function toggleChip(section, key, value){
+  const arr = draft[section][key] || (draft[section][key] = []);
+  const i = arr.indexOf(value);
+  if(i === -1) arr.push(value); else arr.splice(i, 1);
+  setDirty(true);
+  renderView();
+}
+function addResponder(){
+  const t = document.getElementById("arTrigger").value.trim();
+  const m = document.getElementById("arMatch").value;
+  const r = document.getElementById("arReply").value.trim();
+  if(!t || !r) return showToast("Vui lòng nhập đủ từ khóa và nội dung.");
+  draft.autoresponder.rules.push({trigger:t, match:m, reply:r});
+  setDirty(true);
+  renderView();
+}
+function delResponder(idx){
+  draft.autoresponder.rules.splice(idx, 1);
+  setDirty(true);
+  renderView();
+}
+
+function renderGuildPicker(){
+  document.getElementById("guildSelect").innerHTML = GUILDS.map(g=>
+    `<option value="${g.id}" ${g.id===store.guildId?"selected":""}>${esc(g.name)} (${g.members})</option>`
+  ).join("");
+}
+
+function renderSidebar(){
+  const groups = [
+    { label:"Bảng điều khiển", items:[{id:"overview", name:"Tổng quan", icon:"grid"}] },
+    { label:"Cơ bản", items:MODULES.filter(m=>m.cat==="Cơ bản") },
+    { label:"Quản trị", items:MODULES.filter(m=>m.cat==="Quản trị") },
+    { label:"Tiện ích", items:MODULES.filter(m=>m.cat==="Tiện ích") },
+    { label:"Cộng đồng", items:MODULES.filter(m=>m.cat==="Cộng đồng") }
+  ];
+  document.getElementById("sidebarNav").innerHTML = groups.map(g=>`
+    <div class="nav-group">
+      <div class="nav-label">${g.label}</div>
+      ${g.items.map(it=>{
+        const isOn = it.id==="overview" ? null : !!draft.enabled[it.id];
+        return `<button class="nav-item ${activePage===it.id?"active":""}" onclick="navigate('${it.id}')">
+          <span class="left">${ICONS[it.icon]}<span>${esc(it.name)}</span></span>
+          ${isOn===null ? "" : `<span class="nav-dot ${isOn?"":"off"}" title="${isOn?"Đang bật":"Đang tắt"}"></span>`}
+        </button>`;
+      }).join("")}
+    </div>
+  `).join("");
+}
+
+function renderBreadcrumb(){
+  const g = currentGuild();
+  const label = activePage==="overview" ? "Tổng quan" : (MODULES.find(m=>m.id===activePage)?.name || activePage);
+  document.getElementById("breadcrumb").innerHTML = `${esc(g.name)} / <strong>${esc(label)}</strong>`;
+}
+
+function swRow(title, desc, section, key, checked){
+  return `<div class="setting-row">
+    <div class="setting-info">
+      <div class="setting-title">${title}</div>
+      <div class="setting-desc">${desc}</div>
+    </div>
+    <div class="setting-ctrl narrow">
+      <label class="switch">
+        <input type="checkbox" ${checked?"checked":""} onchange="updateField('${section}','${key}',this.checked)">
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>`;
+}
+
+function selectOptions(arr, selected){
+  return arr.map(v=>`<option value="${esc(v)}" ${v===selected?"selected":""}>${esc(v)}</option>`).join("");
+}
+
+function chipsHtml(section, key, allItems){
+  const cur = draft[section][key] || [];
+  return `<div class="chips">${allItems.map(item=>
+    `<button type="button" class="chip ${cur.includes(item)?"selected":""}" onclick="toggleChip('${section}','${key}','${esc(item)}')">${esc(item)}</button>`
+  ).join("")}</div>`;
+}
+
+function moduleHeader(mod){
+  const on = !!draft.enabled[mod.id];
+  return `<div class="page-head">
+    <div>
+      <h1>${esc(mod.name)}</h1>
+      <p>${esc(mod.desc)}</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="state-text ${on?"on":""}">${on?"Đang bật":"Đang tắt"}</span>
+      <label class="switch">
+        <input type="checkbox" ${on?"checked":""} onchange="toggleModule('${mod.id}',this.checked)">
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>`;
+}
+
+function refreshAfkPreview(){
+  const nick = document.getElementById("afkNickPreview");
+  const msg = document.getElementById("afkMsgPreview");
+  if(!nick || !msg) return;
+  const a = draft.afk;
+  nick.textContent = a.change_nickname ? `${a.nickname_prefix}qnythx` : "qnythx (giữ nguyên tên)";
+  msg.textContent = (a.reply_message || "")
+    .replaceAll("{user}", "@qnythx")
+    .replaceAll("{reason}", "Đi pha trà")
+    .replaceAll("{duration}", "12 phút trước");
+}
+
+function renderOverview(){
+  const g = currentGuild();
+  const enabledCount = Object.values(draft.enabled).filter(Boolean).length;
+  const cats = ["Tất cả", "Cơ bản", "Quản trị", "Tiện ích", "Cộng đồng"];
+  const list = MODULES.filter(m=>{
+    if(overviewCat !== "Tất cả" && m.cat !== overviewCat) return false;
+    if(overviewSearch){
+      const hay = (m.name + " " + m.desc + " " + m.cat).toLowerCase();
+      if(!hay.includes(overviewSearch.toLowerCase())) return false;
+    }
+    return true;
+  });
+  return `
+    <div class="page-head">
+      <div>
+        <h1>${esc(g.name)}</h1>
+        <p>Quản lý toàn bộ chức năng và thiết lập hành vi của bot Quán Trà trực tiếp trên trình duyệt, không cần nhớ lệnh cấu hình.</p>
+      </div>
+      <button class="btn btn-primary" onclick="navigate('afk')">Cấu hình nhanh AFK</button>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat"><div class="stat-k">Mô-đun đang bật</div><div class="stat-v">${enabledCount}<span>/ ${MODULES.length}</span></div></div>
+      <div class="stat"><div class="stat-k">Thành viên máy chủ</div><div class="stat-v">${g.members.toLocaleString("vi-VN")}</div></div>
+      <div class="stat"><div class="stat-k">Tiền tố hiện tại</div><div class="stat-v">${esc(draft.general.prefix)}</div></div>
+      <div class="stat"><div class="stat-k">Kênh văn bản</div><div class="stat-v">${g.channels}</div></div>
+    </div>
+
+    <div class="filter-bar">
+      <div class="tabs">
+        ${cats.map(c=>`<button class="tab ${overviewCat===c?"active":""}" onclick="overviewCat='${c}';renderView()">${c}</button>`).join("")}
+      </div>
+      <input class="search-input" placeholder="Tìm mô-đun..." value="${esc(overviewSearch)}" oninput="overviewSearch=this.value;renderView()">
+    </div>
+
+    <div class="modules-grid">
+      ${list.map(m=>{
+        const on = !!draft.enabled[m.id];
+        return `<div class="mod-card">
+          <div class="mod-top">
+            <div style="display:flex;gap:11px;align-items:flex-start">
+              <div class="mod-icon">${ICONS[m.icon]}</div>
+              <div>
+                <h3 class="mod-title">${esc(m.name)}</h3>
+                <div class="mod-cat">${esc(m.cat)}</div>
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" ${on?"checked":""} onchange="toggleModule('${m.id}',this.checked)">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <p class="mod-desc">${esc(m.desc)}</p>
+          <div class="mod-foot">
+            <span class="state-text ${on?"on":""}">${on?"Đang hoạt động":"Đã tắt"}</span>
+            <button class="btn btn-sm" onclick="navigate('${m.id}')">Cấu hình</button>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function renderModulePage(id){
+  const mod = MODULES.find(m=>m.id===id);
+  const head = moduleHeader(mod);
+
+  if(id === "afk"){
+    const a = draft.afk;
+    return head + `
+      <div class="panel">
+        <div class="panel-head"><div><h2>Hành vi biệt danh & trạng thái</h2><p>Quyết định cách bot hiển thị tên và gỡ trạng thái AFK khi thành viên quay lại.</p></div></div>
+        <div class="panel-body">
+          ${swRow("Tự động đổi biệt danh", "Thêm tiền tố vào tên hiển thị khi thành viên bật AFK (cần quyền Quản lý biệt danh).", "afk", "change_nickname", a.change_nickname)}
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-title">Tiền tố biệt danh</div>
+              <div class="setting-desc">Chuỗi ký tự gắn ở đầu tên hiển thị. Ví dụ: <span class="code">[AFK] </span></div>
+            </div>
+            <div class="setting-ctrl">
+              <input class="input" value="${esc(a.nickname_prefix)}" ${a.change_nickname?"":"disabled"} oninput="updateField('afk','nickname_prefix',this.value)">
+            </div>
+          </div>
+          ${swRow("Khôi phục biệt danh cũ", "Tự động gỡ tiền tố khi người dùng quay lại nhắn tin.", "afk", "reset_nick_on_return", a.reset_nick_on_return)}
+          ${swRow("Tự tắt AFK khi nhắn tin", "Xóa trạng thái vắng mặt ngay khi thành viên gửi tin nhắn mới ở kênh hợp lệ.", "afk", "auto_clear", a.auto_clear)}
+          ${swRow("Gửi DM khi có người nhắc đến", "Thông báo riêng cho người đang AFK kèm nội dung và liên kết tin nhắn.", "afk", "dm_on_mention", a.dm_on_mention)}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h2>Tin nhắn phản hồi tự động</h2><p>Nội dung bot gửi khi có người tag thành viên đang AFK.</p></div></div>
+        <div class="panel-body">
+          <div class="field">
+            <label>Mẫu tin nhắn</label>
+            <textarea class="textarea" oninput="updateField('afk','reply_message',this.value)">${esc(a.reply_message)}</textarea>
+            <div class="hint">Biến hỗ trợ: <span class="code">{user}</span> <span class="code">{reason}</span> <span class="code">{duration}</span></div>
+          </div>
+          <div class="dc-preview">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#949ba4;margin-bottom:8px">Xem trước hiển thị trên Discord</div>
+            <div class="dc-msg">
+              <div class="dc-av">QT</div>
+              <div>
+                <div class="dc-meta"><span class="dc-author">Quán Trà</span><span class="dc-tag">APP</span><span class="dc-time">Hôm nay lúc 12:04</span></div>
+                <div class="dc-body" id="afkMsgPreview"></div>
+              </div>
+            </div>
+            <div class="dc-nick">Biệt danh: <strong id="afkNickPreview"></strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h2>Kênh bỏ qua & quyền sử dụng</h2><p>Không tự gỡ AFK hoặc không phản hồi trong các kênh đã chọn.</p></div></div>
+        <div class="panel-body">
+          <div class="field">
+            <label>Kênh bỏ qua</label>
+            ${chipsHtml("afk","ignored_channels",CHANNELS)}
+          </div>
+          <div class="field">
+            <label>Vai trò được phép đặt AFK</label>
+            ${chipsHtml("afk","allowed_roles",ROLES)}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if(id === "general"){
+    const g = draft.general;
+    return head + `
+      <div class="panel">
+        <div class="panel-head"><div><h2>Cấu hình cốt lõi</h2><p>Thiết lập chung áp dụng cho toàn bộ máy chủ.</p></div></div>
+        <div class="panel-body">
+          <div class="grid-2">
+            <div class="field">
+              <label>Tiền tố lệnh (Prefix)</label>
+              <input class="input" value="${esc(g.prefix)}" oninput="updateField('general','prefix',this.value)">
+            </div>
+            <div class="field">
+              <label>Ngôn ngữ phản hồi</label>
+              <select class="select" onchange="updateField('general','language',this.value)">
+                <option value="vi" ${g.language==="vi"?"selected":""}>Tiếng Việt</option>
+                <option value="en" ${g.language==="en"?"selected":""}>English</option>
+              </select>
+            </div>
+          </div>
+          ${swRow("Tự xóa tin nhắn lệnh", "Xóa câu lệnh người dùng vừa gõ sau khi bot thực thi xong.", "general", "delete_command", g.delete_command)}
+          <div class="field" style="margin-top:14px">
+            <label>Kênh không cần tiền tố</label>
+            ${chipsHtml("general","noprefix_channels",CHANNELS)}
+          </div>
+          <div class="field">
+            <label>Vai trò quản trị bot</label>
+            ${chipsHtml("general","admin_roles",ROLES)}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if(id === "welcome"){
+    const w = draft.welcome;
+    return head + `
+      <div class="panel">
+        <div class="panel-head"><div><h2>Tin nhắn vào & rời máy chủ</h2></div></div>
+        <div class="panel-body">
+          <div class="grid-2">
+            <div class="field"><label>Kênh chào mừng</label><select class="select" onchange="updateField('welcome','welcome_channel',this.value)">${selectOptions(CHANNELS,w.welcome_channel)}</select></div>
+            <div class="field"><label>Vai trò tự động cấp</label><select class="select" onchange="updateField('welcome','autorole',this.value)">${selectOptions(["Không cấp",...ROLES],w.autorole)}</select></div>
+          </div>
+          <div class="field">
+            <label>Nội dung chào mừng</label>
+            <textarea class="textarea" oninput="updateField('welcome','welcome_message',this.value)">${esc(w.welcome_message)}</textarea>
+            <div class="hint">Biến: <span class="code">{user}</span> <span class="code">{server}</span> <span class="code">{membercount}</span></div>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label>Kênh thông báo rời</label><select class="select" onchange="updateField('welcome','leave_channel',this.value)">${selectOptions(CHANNELS,w.leave_channel)}</select></div>
+          </div>
+          <div class="field">
+            <label>Nội dung khi rời</label>
+            <textarea class="textarea" oninput="updateField('welcome','leave_message',this.value)">${esc(w.leave_message)}</textarea>
+          </div>
+          ${swRow("Gửi lời chào riêng qua DM", "Gửi thêm một bản sao tin nhắn chào mừng vào hộp thư riêng của thành viên mới.", "welcome", "send_dm", w.send_dm)}
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+            ${actionBtn('welcome_test','Gửi tin chào mừng thử','welcome')}${offHint('welcome')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if(id === "automod"){
+    const a = draft.automod;
+    return head + `
+      <div class="panel">
+        <div class="panel-head"><div><h2>Bộ lọc tự động</h2></div></div>
+        <div class="panel-body">
+          ${swRow("Chống gửi tin nhắn liên tục (Spam)", "Tự xử lý khi thành viên gửi quá số tin cho phép trong 5 giây.", "automod", "anti_spam", a.anti_spam)}
+          ${swRow("Chặn liên kết mời Discord", "Xóa các liên kết mời tới máy chủ khác không nằm trong danh sách cho phép.", "automod", "anti_invite", a.anti_invite)}
+          ${swRow("Chặn toàn bộ đường dẫn", "Chỉ giữ lại tin nhắn văn bản thông thường ở các kênh bị giới hạn.", "automod", "anti_links", a.anti_links)}
+          ${swRow("Giới hạn chữ in hoa", "Cảnh cáo khi tin nhắn dài có hơn 70% ký tự viết hoa.", "automod", "anti_caps", a.anti_caps)}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Từ khóa cấm & hình thức xử lý</h2></div></div>
+        <div class="panel-body">
+          <div class="field">
+            <label>Từ khóa cấm (ngăn cách bằng dấu phẩy)</label>
+            <textarea class="textarea" oninput="updateField('automod','banned_words',this.value)">${esc(a.banned_words)}</textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Hình thức xử lý mặc định</label>
+              <select class="select" onchange="updateField('automod','punishment',this.value)">
+                <option value="delete" ${a.punishment==="delete"?"selected":""}>Chỉ xóa tin nhắn</option>
+                <option value="warn" ${a.punishment==="warn"?"selected":""}>Xóa và cảnh cáo</option>
+                <option value="timeout" ${a.punishment==="timeout"?"selected":""}>Tạm khóa chat (Timeout)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Thời gian Timeout (phút)</label>
+              <input class="input" type="number" min="1" max="1440" value="${a.timeout_minutes}" oninput="updateField('automod','timeout_minutes',Number(this.value))">
+            </div>
+          </div>
+          <div class="field">
+            <label>Kênh miễn kiểm duyệt</label>
+            ${chipsHtml("automod","ignored_channels",CHANNELS)}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if(id === "autoresponder"){
+    const rules = draft.autoresponder.rules;
+    return head + `
+      <div class="panel">
+        <div class="panel-head"><div><h2>Thêm phản hồi mới</h2></div></div>
+        <div class="panel-body">
+          <div class="grid-2">
+            <div class="field"><label>Từ khóa kích hoạt</label><input id="arTrigger" class="input" placeholder="Ví dụ: gio-mo-cua"></div>
+            <div class="field"><label>Kiểu khớp</label><select id="arMatch" class="select"><option value="exact">Khớp chính xác</option><option value="contains">Chứa từ khóa</option></select></div>
+          </div>
+          <div class="field"><label>Nội dung trả lời</label><textarea id="arReply" class="textarea" placeholder="Nhập nội dung bot sẽ gửi lại..."></textarea></div>
+          <button class="btn btn-primary" onclick="addResponder()">Thêm quy tắc</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Danh sách quy tắc (${rules.length})</h2></div></div>
+        <div class="panel-body" style="padding:0 18px 8px">
+          <table class="rule-table">
+            <thead><tr><th>Từ khóa</th><th>Kiểu</th><th>Nội dung</th><th></th></tr></thead>
+            <tbody>
+              ${rules.length ? rules.map((r,i)=>`<tr>
+                <td><span class="code">${esc(r.trigger)}</span></td>
+                <td style="color:var(--muted)">${r.match==="exact"?"Chính xác":"Chứa từ khóa"}</td>
+                <td>${esc(r.reply)}</td>
+                <td style="text-align:right"><button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="delResponder(${i})">Xóa</button></td>
+              </tr>`).join("") : `<tr><td colspan="4" style="color:var(--dim)">Chưa có quy tắc nào.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  if(id === "ticket"){
+    const t = draft.ticket;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Kênh đặt bảng mở hỗ trợ</label><select class="select" onchange="updateField('ticket','panel_channel',this.value)">${selectOptions(CHANNELS,t.panel_channel)}</select></div>
+          <div class="field"><label>Vai trò hỗ trợ</label><select class="select" onchange="updateField('ticket','support_role',this.value)">${selectOptions(ROLES,t.support_role)}</select></div>
+          <div class="field"><label>Kênh lưu lịch sử (Transcript)</label><select class="select" onchange="updateField('ticket','transcript_channel',this.value)">${selectOptions(CHANNELS,t.transcript_channel)}</select></div>
+          <div class="field"><label>Số ticket tối đa mỗi người</label><input class="input" type="number" min="1" max="5" value="${t.max_open}" oninput="updateField('ticket','max_open',Number(this.value))"></div>
+        </div>
+        ${swRow("Yêu cầu xác nhận trước khi đóng", "Hiển thị bước xác nhận tránh bấm nhầm khi đóng kênh hỗ trợ.", "ticket", "close_confirm", t.close_confirm)}
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('ticket_panel','Gửi bảng mở hỗ trợ vào kênh','ticket')}${offHint('ticket')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "sticky"){
+    const s = draft.sticky;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Kênh áp dụng</label><select class="select" onchange="updateField('sticky','channel',this.value)">${selectOptions(CHANNELS,s.channel)}</select></div>
+          <div class="field"><label>Độ trễ gửi lại (giây)</label><input class="input" type="number" min="3" max="120" value="${s.delay_seconds}" oninput="updateField('sticky','delay_seconds',Number(this.value))"></div>
+        </div>
+        <div class="field"><label>Nội dung tin nhắn ghim</label><textarea class="textarea" oninput="updateField('sticky','content',this.value)">${esc(s.content)}</textarea></div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('sticky_send','Gửi tin ghim ngay','sticky')}${offHint('sticky')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "voicemaster"){
+    const v = draft.voicemaster;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Tên kênh chờ tạo phòng</label><input class="input" value="${esc(v.creator_channel)}" oninput="updateField('voicemaster','creator_channel',this.value)"></div>
+          <div class="field"><label>Danh mục chứa phòng</label><input class="input" value="${esc(v.category)}" oninput="updateField('voicemaster','category',this.value)"></div>
+          <div class="field"><label>Mẫu tên phòng mặc định</label><input class="input" value="${esc(v.name_template)}" oninput="updateField('voicemaster','name_template',this.value)"></div>
+          <div class="field"><label>Giới hạn thành viên (0 = không giới hạn)</label><input class="input" type="number" min="0" max="99" value="${v.default_limit}" oninput="updateField('voicemaster','default_limit',Number(this.value))"></div>
+        </div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('voicemaster_create','Tạo kênh chờ tạo phòng','voicemaster')}${actionBtn('voicemaster_interface','Gửi bảng điều khiển VoiceMaster','voicemaster',false)}${offHint('voicemaster')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "honeypot"){
+    const h = draft.honeypot;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Kênh bẫy spam</label><select class="select" onchange="updateField('honeypot','channel',this.value)">${selectOptions(CHANNELS,h.channel)}</select></div>
+          <div class="field"><label>Kênh ghi nhật ký</label><select class="select" onchange="updateField('honeypot','log_channel',this.value)">${selectOptions(CHANNELS,h.log_channel)}</select></div>
+        </div>
+        <div class="field"><label>Hành động khi phát hiện</label>
+          <select class="select" onchange="updateField('honeypot','action',this.value)">
+            <option value="softban" ${h.action==="softban"?"selected":""}>Softban (Ban rồi Unban để xóa tin 24h)</option>
+            <option value="ban" ${h.action==="ban"?"selected":""}>Ban vĩnh viễn + xóa tin 24h</option>
+            <option value="kick" ${h.action==="kick"?"selected":""}>Đuổi khỏi máy chủ (Kick)</option>
+            <option value="timeout" ${h.action==="timeout"?"selected":""}>Timeout 7 ngày</option>
+          </select>
+        </div>
+        ${swRow("Xóa tin nhắn gần đây của tài khoản", "Dọn sạch tin nhắn spam gửi trong 24 giờ gần nhất.", "honeypot", "delete_messages", h.delete_messages)}
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('honeypot_panel','Gửi bảng cảnh báo vào kênh','honeypot')}${offHint('honeypot')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "logging"){
+    const l = draft.logging;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="field"><label>Kênh nhận nhật ký</label><select class="select" onchange="updateField('logging','channel',this.value)">${selectOptions(CHANNELS,l.channel)}</select></div>
+        ${swRow("Tin nhắn bị xóa", "Ghi lại nội dung, người gửi và kênh khi tin nhắn bị xóa.", "logging", "msg_delete", l.msg_delete)}
+        ${swRow("Tin nhắn bị chỉnh sửa", "Lưu bản gốc và nội dung mới sau khi sửa.", "logging", "msg_edit", l.msg_edit)}
+        ${swRow("Thành viên tham gia / rời", "Theo dõi thời điểm tài khoản vào hoặc rời máy chủ.", "logging", "member_join", l.member_join)}
+        ${swRow("Thay đổi vai trò", "Ghi nhận khi thành viên được thêm hoặc gỡ vai trò.", "logging", "role_update", l.role_update)}
+        ${swRow("Thao tác kiểm duyệt", "Lưu mọi lệnh cảnh cáo, kick, ban, timeout.", "logging", "mod_actions", l.mod_actions)}
+      </div></div>
+    `;
+  }
+
+  if(id === "membercount"){
+    const m = draft.membercount;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Mẫu tên kênh tổng</label><input class="input" value="${esc(m.total_channel)}" oninput="updateField('membercount','total_channel',this.value)"></div>
+          <div class="field"><label>Mẫu kênh người dùng</label><input class="input" value="${esc(m.users_channel)}" oninput="updateField('membercount','users_channel',this.value)"></div>
+          <div class="field"><label>Mẫu kênh bot</label><input class="input" value="${esc(m.bots_channel)}" oninput="updateField('membercount','bots_channel',this.value)"></div>
+          <div class="field"><label>Chu kỳ cập nhật (phút)</label><input class="input" type="number" min="5" max="60" value="${m.update_minutes}" oninput="updateField('membercount','update_minutes',Number(this.value))"></div>
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "roles"){
+    const r = draft.roles;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Kênh đặt bảng vai trò</label><select class="select" onchange="updateField('roles','panel_channel',this.value)">${selectOptions(CHANNELS,r.panel_channel)}</select></div>
+          <div class="field"><label>Chế độ chọn</label><select class="select" onchange="updateField('roles','mode',this.value)">
+            <option value="multiple" ${r.mode==="multiple"?"selected":""}>Chọn nhiều vai trò</option>
+            <option value="single" ${r.mode==="single"?"selected":""}>Chỉ chọn 1 vai trò</option>
+          </select></div>
+        </div>
+        <div class="field"><label>Tiêu đề bảng</label><input class="input" value="${esc(r.title)}" oninput="updateField('roles','title',this.value)"></div>
+        <div class="field"><label>Vai trò hiển thị</label>${chipsHtml("roles","available",ROLES)}</div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('roles_panel','Gửi bảng chọn vai trò vào kênh','roles')}${offHint('roles')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "counting"){
+    const c = draft.counting;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="field"><label>Kênh đếm số</label><select class="select" onchange="updateField('counting','channel',this.value)">${selectOptions(CHANNELS,c.channel)}</select></div>
+        ${swRow("Cho phép 1 người đếm liên tiếp", "Tắt nếu muốn bắt buộc đổi người ở mỗi lượt số.", "counting", "allow_same_user", c.allow_same_user)}
+        ${swRow("Đặt lại về 1 khi đếm sai", "Tự động reset chuỗi khi có thành viên gửi sai số.", "counting", "reset_on_fail", c.reset_on_fail)}
+        ${swRow("Thả dấu xác nhận đúng", "Tự đánh dấu vào tin nhắn có con số hợp lệ.", "counting", "react_check", c.react_check)}
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('counting_guide','Gửi hướng dẫn đếm số','counting')}${offHint('counting')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "wordchain"){
+    const w = draft.wordchain;
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Kênh nối từ</label><select class="select" onchange="updateField('wordchain','channel',this.value)">${selectOptions(CHANNELS,w.channel)}</select></div>
+          <div class="field"><label>Số tiếng tối thiểu</label><input class="input" type="number" min="2" max="4" value="${w.min_length}" oninput="updateField('wordchain','min_length',Number(this.value))"></div>
+        </div>
+        ${swRow("Chặn dùng lại từ cũ", "Không chấp nhận từ đã xuất hiện trong cùng một vòng chơi.", "wordchain", "prevent_repeat", w.prevent_repeat)}
+        ${swRow("Tự mở vòng mới khi kết thúc", "Khởi tạo lại lượt chơi mới sau khi không còn từ hợp lệ.", "wordchain", "auto_reset_round", w.auto_reset_round)}
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('wordchain_guide','Gửi hướng dẫn nối từ','wordchain')}${offHint('wordchain')}
+        </div>
+      </div></div>
+    `;
+  }
+  if(id === "partner"){
+    const p = draft.partner || { channel:"", list_channel:"", server_ad:"", total:0 };
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Kênh đăng Partner</label><select class="select" onchange="updateField('partner','channel',this.value)">${selectOptions(CHANNELS,p.channel)}</select></div>
+          <div class="field"><label>Kênh danh sách Partner</label><select class="select" onchange="updateField('partner','list_channel',this.value)">${selectOptions(CHANNELS,p.list_channel)}</select></div>
+        </div>
+        <div class="field"><label>Mẫu quảng cáo máy chủ (Server Ad)</label><textarea class="input" rows="5" placeholder="Nhập nội dung quảng cáo server..." oninput="updateField('partner','server_ad',this.value)">${esc(p.server_ad || "")}</textarea></div>
+        <div style="margin-top:8px;color:var(--muted);font-size:13px">Tổng số đối tác đã ghi nhận: <strong style="color:var(--text)">${Number(p.total || 0)}</strong></div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('partner_send','Gửi mẫu quảng cáo vào kênh','partner')}${offHint('partner')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "globalchat"){
+    const g = draft.globalchat || { channel:"" };
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="field"><label>Kênh chat liên server</label><select class="select" onchange="updateField('globalchat','channel',this.value)">${selectOptions(CHANNELS,g.channel)}</select></div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('globalchat_apply','Áp dụng kênh chat liên server','globalchat')}${offHint('globalchat')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  if(id === "announce"){
+    const a = draft.announce || { channel:"", title:"Thông báo máy chủ", content:"" };
+    return head + `
+      <div class="panel"><div class="panel-body">
+        <div class="grid-2">
+          <div class="field"><label>Kênh gửi thông báo</label><select class="select" onchange="updateField('announce','channel',this.value)">${selectOptions(CHANNELS,a.channel)}</select></div>
+          <div class="field"><label>Tiêu đề embed</label><input class="input" value="${esc(a.title || "")}" oninput="updateField('announce','title',this.value)"></div>
+        </div>
+        <div class="field"><label>Nội dung thông báo</label><textarea class="input" rows="5" placeholder="Nhập nội dung cần gửi..." oninput="updateField('announce','content',this.value)">${esc(a.content || "")}</textarea></div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${actionBtn('announce_send','Gửi thông báo ngay','announce')}${offHint('announce')}
+        </div>
+      </div></div>
+    `;
+  }
+
+  return head;
+}
+
+function renderView(){
+  const root = document.getElementById("viewRoot");
+  root.innerHTML = activePage === "overview" ? renderOverview() : renderModulePage(activePage);
+  if(activePage === "afk") refreshAfkPreview();
+}
+
+function render(){
+  renderGuildPicker();
+  renderSidebar();
+  renderBreadcrumb();
+  renderView();
+}
+
+let authUser = null;
+
+function showScreen(name){
+  document.getElementById("screen-login").classList.toggle("active", name === "login");
+  document.getElementById("screen-picker").classList.toggle("active", name === "picker");
+  document.getElementById("screen-app").classList.toggle("active", name === "app");
+  if(name !== "app") document.getElementById("saveBar").classList.remove("show");
+}
+
+function startDiscordOAuth(){
+  window.location.href = apiUrl("/auth/login");
+}
+
+async function logout(){
+  try { await fetch("/auth/logout", {method:"POST"}); } catch(e){}
+  authUser = null;
+  GUILDS = [];
+  setDirty(false);
+  showScreen("login");
+}
+
+function backToPicker(){
+  if(dirty && !confirm("Bạn có thay đổi chưa lưu. Vẫn quay lại chọn máy chủ?")) return;
+  setDirty(false);
+  renderPicker();
+  showScreen("picker");
+}
+
+async function selectServer(id){
+  store.guildId = id;
+  try {
+    const r = await fetch(`/setup/api/guild/${encodeURIComponent(id)}/config`);
+    const d = await r.json();
+    if(d.ok){
+      if(Array.isArray(d.channels) && d.channels.length) CHANNELS = d.channels;
+      if(Array.isArray(d.roles) && d.roles.length) ROLES = d.roles;
+      store.guilds[id] = d.config ? Object.assign(DEFAULT_CONFIG(), d.config) : DEFAULT_CONFIG();
+    } else {
+      store.guilds[id] = DEFAULT_CONFIG();
+    }
+  } catch(e){
+    store.guilds[id] = DEFAULT_CONFIG();
+  }
+  draft = clone(store.guilds[id]);
+  activePage = "overview";
+  setDirty(false);
+  render();
+  showScreen("app");
+  window.scrollTo({top:0});
+}
+
+function inviteBot(guildId){
+  const url = `https://discord.com/api/oauth2/authorize?client_id=${encodeURIComponent(OAUTH_CLIENT_ID)}&permissions=8&scope=bot%20applications.commands&guild_id=${encodeURIComponent(guildId)}`;
+  window.open(url, "_blank", "noopener");
+  showToast("Đã mở liên kết mời bot Quán Trà vào máy chủ.");
+}
+
+function renderPicker(){
+  const q = (document.getElementById("pickerSearch")?.value || "").trim().toLowerCase();
+  const list = GUILDS.filter(g => !q || g.name.toLowerCase().includes(q));
+  const el = document.getElementById("guildGrid");
+  if(!el) return;
+  if(!list.length){
+    el.innerHTML = '<div style="color:var(--muted);font-size:13.5px">Không tìm thấy máy chủ nào bạn có quyền quản lý.</div>';
+    return;
+  }
+  el.innerHTML = list.map(g => `
+    <div class="guild-card">
+      <div class="guild-row">
+        ${g.icon_url
+          ? `<img class="guild-av" style="object-fit:cover;border:none" src="${esc(g.icon_url)}" alt="">`
+          : `<div class="guild-av ${g.hasBot ? "" : "uninvited"}">${esc(g.initials)}</div>`}
+        <div style="min-width:0">
+          <div class="guild-name">${esc(g.name)}</div>
+          <div class="guild-sub">${esc(g.role)}${g.members ? " &middot; " + g.members.toLocaleString("vi-VN") + " thành viên" : ""}</div>
+        </div>
+      </div>
+      <div class="guild-foot">
+        <span class="guild-badge ${g.hasBot ? "" : "off"}">${g.hasBot ? "Bot đã tham gia" : "Chưa có bot"}</span>
+        ${g.hasBot
+          ? `<button class="btn btn-primary btn-sm" onclick="selectServer('${esc(g.id)}')">Quản lý</button>`
+          : `<button class="btn btn-sm" onclick="inviteBot('${esc(g.id)}')">Mời bot</button>`}
+      </div>
+    </div>
+  `).join("");
+}
+
+(async function boot(){
+  const params = new URLSearchParams(window.location.search);
+  const err = params.get("oauth_error");
+  if(err){
+    const note = document.getElementById("oauthErrNote");
+    if(note) note.textContent = "Lỗi OAuth2: " + err;
+    showScreen("login");
+    return;
+  }
+  try {
+    const r = await fetch(apiUrl("/auth/me"), { credentials: "include" });
+    if(!r.ok){ showScreen("login"); return; }
+    const d = await r.json();
+    if(!d.ok){ showScreen("login"); return; }
+    authUser = d.user;
+    GUILDS = d.guilds || [];
+    document.getElementById("pickerUserName").textContent = authUser.username;
+    const av = document.getElementById("pickerAv");
+    if(authUser.avatar_url){
+      av.innerHTML = `<img src="${esc(authUser.avatar_url)}" style="width:100%;height:100%;border-radius:7px;object-fit:cover" alt="">`;
+    } else {
+      av.textContent = (authUser.username || "Q")[0].toUpperCase();
+    }
+    renderPicker();
+    showScreen("picker");
+  } catch(e){
+    showScreen("login");
+  }
+})();
+</script>
+</body>
+</html>

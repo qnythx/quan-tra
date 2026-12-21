@@ -1368,7 +1368,7 @@ function startDiscordOAuth(){
 }
 
 async function logout(){
-  try { await fetch("/auth/logout", {method:"POST"}); } catch(e){}
+  try { await fetch(apiUrl("/auth/logout"), {method:"POST", credentials:"include"}); } catch(e){}
   authUser = null;
   GUILDS = [];
   setDirty(false);
@@ -1385,7 +1385,7 @@ function backToPicker(){
 async function selectServer(id){
   store.guildId = id;
   try {
-    const r = await fetch(`/setup/api/guild/${encodeURIComponent(id)}/config`);
+    const r = await fetch(apiUrl(`/setup/api/guild/${encodeURIComponent(id)}/config`), {credentials:"include"});
     const d = await r.json();
     if(d.ok){
       if(Array.isArray(d.channels) && d.channels.length) CHANNELS = d.channels;

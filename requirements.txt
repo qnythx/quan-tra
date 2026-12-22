@@ -1,0 +1,10 @@
+discord.py>=2.3
+PyNaCl
+davey>=0.0.3,<0.2
+aiohttp
+yt-dlp[default]
+deno
+google-genai
+pytz
+deep-translator
+Pillow

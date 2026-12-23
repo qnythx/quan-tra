@@ -663,12 +663,7 @@ function discardChanges(){
   render();
   showToast("Đã hoàn tác thay đổi.");
 }
-function switchGuild(id){
-  store.guildId = id;
-  draft = clone(store.guilds[id]);
-  setDirty(false);
-  render();
-}
+function switchGuild(id){ selectServer(id); }
 function navigate(page){
   activePage = page;
   toggleMenu(false);

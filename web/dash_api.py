@@ -1,0 +1,36 @@
+"""Trang quan tri / va toan bo API noi bo /dash/api/*."""
+from aiohttp import web
+
+
+def setup_dash_api_routes(app: web.Application, dash) -> None:
+    r = app.router
+    r.add_get("/", dash.ep_index)
+    r.add_get("/dash/api/state", dash.ep_state)
+    r.add_post("/dash/api/power", dash.ep_power)
+    r.add_post("/dash/api/wakelock", dash.ep_wakelock)
+    r.add_post("/dash/api/sync_slash", dash.ep_sync_slash)
+    r.add_post("/dash/api/termux", dash.ep_termux)
+    r.add_post("/dash/api/finduser", dash.ep_finduser)
+    r.add_post("/dash/api/runcmd", dash.ep_runcmd)
+    r.add_post("/dash/api/apply", dash.ep_apply)
+    r.add_post("/dash/api/reload", dash.ep_reload)
+    r.add_post("/dash/api/cog_action", dash.ep_cog_action)
+    r.add_post("/dash/api/presence", dash.ep_presence)
+    r.add_post("/dash/api/send", dash.ep_send)
+    r.add_get("/dash/api/guild/{guild_id}", dash.ep_guild_detail)
+    r.add_post("/dash/api/channel/create", dash.ep_create_channel)
+    r.add_post("/dash/api/guild/lockdown", dash.ep_lockdown)
+    r.add_get("/dash/api/channel/{channel_id}/messages", dash.ep_messages)
+    r.add_delete("/dash/api/channel/{channel_id}/messages/{message_id}", dash.ep_delete_message)
+    r.add_post("/dash/api/channel/{channel_id}/purge", dash.ep_purge)
+    r.add_post("/dash/api/github/backup", dash.ep_github_backup)
+    r.add_post("/dash/api/github/cleanjson", dash.ep_github_cleanjson)
+    r.add_post("/dash/api/reset_token", dash.ep_reset_token)
+    r.add_get("/dash/api/vscode/status", dash.ep_vscode_status)
+    r.add_post("/dash/api/vscode/toggle", dash.ep_vscode_toggle)
+    r.add_get("/dash/api/commands", dash.ep_commands)
+    r.add_get("/dash/api/json_files", dash.ep_json_files)
+    r.add_get("/dash/api/json_file/{name}", dash.ep_json_get)
+    r.add_post("/dash/api/json_file/{name}", dash.ep_json_save)
+    r.add_get("/dash/api/snapshot/{channel_id}", dash.ep_snapshot)
+    r.add_get("/dash/api/img_proxy", dash.ep_img_proxy)

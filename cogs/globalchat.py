@@ -7,7 +7,7 @@ from typing import Optional
 import discord
 from discord.ext import commands
 
-GLOBAL_FILE = "globalchat_config.json"
+GLOBAL_FILE = "json/globalchat_config.json"
 WEBHOOK_NAME = "QuanTraGlobalChat"
 DEFAULT_CHANNEL_NAME = "🌐・global-chat"
 INVITE_RE = re.compile(

@@ -10,7 +10,7 @@ import aiohttp
 import discord
 from discord.ext import commands
 
-WORDCHAIN_FILE = "wordchain_data.json"
+WORDCHAIN_FILE = "json/wordchain_data.json"
 
 VI_VOWELS = "aàáảãạăằắẳẵặâầấẩẫậeèéẻẽẹêềếểễệiìíỉĩịoòóỏõọôồốổỗộơờớởỡợuùúủũụưừứửữựyỳýỷỹỵ"
 VI_SYLLABLE_RE = re.compile(

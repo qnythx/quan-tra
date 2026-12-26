@@ -7,7 +7,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-AR_FILE = "autoresponder.json"
+AR_FILE = "json/autoresponder.json"
 
 
 class AddARModal(discord.ui.Modal, title="Thêm AutoResponder Mới"):

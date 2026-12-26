@@ -7,7 +7,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-WELCOME_FILE = "welcome_config.json"
+WELCOME_FILE = "json/welcome_config.json"
 
 DEFAULT_CFG = {
     "welcome_enabled": False,

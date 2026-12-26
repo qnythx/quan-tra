@@ -215,6 +215,7 @@ def _viewer_html(meta: dict, raw_text: str, truncated: bool) -> str:
 <script>
 const PID = {json.dumps(pid)};
 const CAN_RENDER = {json.dumps(can_render)};
+const IS_OWNER = {json.dumps(is_owner_item)};
 const IS_MD = {json.dumps(is_md)};
 const EXPIRES_AT = {json.dumps(expires_at)};
 const TRUNCATED = {json.dumps(truncated)};
@@ -237,7 +238,7 @@ function renderMdSafe(src){{
 
 const panePreview = document.getElementById("panePreview");
 if (CAN_RENDER) {{
-  panePreview.innerHTML = `<div class="frame-wrap" id="frameWrap"><iframe sandbox="allow-scripts allow-forms allow-modals" src="/p/${{PID}}/raw" referrerpolicy="no-referrer"></iframe></div>`;
+  panePreview.innerHTML = `<div class="frame-wrap" id="frameWrap"><iframe ${{IS_OWNER ? 'allow="camera; microphone; fullscreen"' : 'sandbox="allow-scripts allow-forms allow-modals"'}} src="/p/${{PID}}/raw" referrerpolicy="no-referrer"></iframe></div>`;
 }} else if (IS_MD) {{
   panePreview.innerHTML = `<div class="md-view">${{renderMdSafe(RAW)}}</div>`;
 }} else {{
@@ -569,7 +570,7 @@ class PreviewCog(commands.Cog):
             charset="utf-8",
             headers={
                 # Co lap hoan toan khoi cookie /setup & Dashboard
-                "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals; default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'",
+                "Content-Security-Policy": ("default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'" if meta.get("is_owner") else "sandbox allow-scripts allow-forms allow-modals; default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'"),
                 "X-Content-Type-Options": "nosniff",
             },
         )

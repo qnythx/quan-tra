@@ -7,7 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 
-COUNTING_FILE = "counting_data.json"
+COUNTING_FILE = "json/counting_data.json"
 
 
 class CountingCog(commands.Cog):

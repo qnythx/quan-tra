@@ -1,4 +1,3 @@
-from mcp.server.transport_security import TransportSecuritySettings
 """
 Quán Trà Workspace — Remote MCP Server cho bot Discord Quán Trà.
 
@@ -91,6 +90,7 @@ def _split_key_path(key_path: str) -> list[str]:
 
 
 # ---------- Khởi tạo MCP Server ----------
+from mcp.server.transport_security import TransportSecuritySettings
 mcp = FastMCP(
     "Quán Trà Workspace",
     instructions=(

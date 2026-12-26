@@ -15,7 +15,7 @@ if _ROOT not in sys.path:
 import guild_settings  # noqa: E402
 
 
-USER_LANG_FILE = "user_languages.json"
+USER_LANG_FILE = "json/user_languages.json"
 
 
 def _normalize_lang(lang: str) -> str | None:

@@ -8,7 +8,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-HONEYPOT_FILE = "honeypot_data.json"
+HONEYPOT_FILE = "json/honeypot_data.json"
 
 ACTION_LABELS = {
     "ban": "🔨 Ban vĩnh viễn + xóa tin nhắn 24h",

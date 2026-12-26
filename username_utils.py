@@ -13,7 +13,7 @@ SEMI = string.ascii_lowercase + string.digits  # "semi": chữ+số, không có 
 VALID_RE = re.compile(r"^[a-z0-9_.]{2,32}$")
 PATTERN_RE = re.compile(r"^[a-z0-9_.?]{2,32}$")
 
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "username_data.json")
+DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "json", "username_data.json")
 
 
 def is_valid_name(name: str) -> bool:

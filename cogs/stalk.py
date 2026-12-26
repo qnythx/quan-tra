@@ -7,7 +7,7 @@ from typing import Optional
 import discord
 from discord.ext import commands
 
-STALK_DATA_FILE = "stalk_config.json"
+STALK_DATA_FILE = "json/stalk_config.json"
 STALK_CATEGORY_NAME = "✧.*stalk server*.✧"
 VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
 

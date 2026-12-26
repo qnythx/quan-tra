@@ -9,10 +9,10 @@ import discord
 from discord.ext import commands
 
 OWNER_ID = 1278867909229285448
-CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "announce_channels.json")
+CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "json", "announce_channels.json")
 CONFIG_FILE = os.path.normpath(CONFIG_FILE)
 
-WEBHOOK_SETUP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "announce_webhooks.json")
+WEBHOOK_SETUP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "json", "announce_webhooks.json")
 WEBHOOK_SETUP_FILE = os.path.normpath(WEBHOOK_SETUP_FILE)
 
 WAIT_TIMEOUT = 300  # giây chờ owner gõ nội dung cần gửi

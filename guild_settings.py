@@ -3,7 +3,7 @@ Không phụ thuộc discord nên dễ test độc lập."""
 import json
 import os
 
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guild_settings.json")
+DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "json", "guild_settings.json")
 
 DEFAULT_PREFIX = "t!"
 DEFAULT_LANGUAGE = "vi"

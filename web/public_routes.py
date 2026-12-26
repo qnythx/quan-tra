@@ -22,8 +22,12 @@ def _preview_handler(dash, method_name: str):
     return _inner
 
 
+async def _handle_bio(q):
+    return web.Response(text=open("web/bio.html",encoding="utf-8").read(),content_type="text/html")
+
 def setup_public_routes(app: web.Application, dash) -> None:
     r = app.router
+    r.add_get("/bio", _handle_bio)
     r.add_get("/server", _handle_server)
     r.add_get("/s", _handle_server)
     r.add_get("/invite", _handle_invite)

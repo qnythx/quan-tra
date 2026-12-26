@@ -27,9 +27,9 @@ FULL_BAT_THRESHOLD = 95
 ALERT_COOLDOWN = 1800  # 30 phút giữa các lần cảnh báo cùng mức
 
 PHONE_PORT = int(os.getenv("PHONE_BATTERY_PORT", "8765"))
-PHONE_DATA_FILE = "phone_battery.json"
+PHONE_DATA_FILE = "json/phone_battery.json"
 PHONE_STALE_SECONDS = 1800  # 30 phút không cập nhật thì báo "dữ liệu cũ"
-PRESENCE_FILE = "bot_presence.json"
+PRESENCE_FILE = "json/bot_presence.json"
 DEFAULT_STREAM_URL = "https://www.twitch.tv/discord"
 DEFAULT_STREAM_NAME = "Quán Trà • t!help"
 

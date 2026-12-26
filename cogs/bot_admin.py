@@ -10,7 +10,7 @@ import discord
 import env_loader
 from discord.ext import commands
 
-BOT_ADMIN_FILE = "bot_admin_data.json"
+BOT_ADMIN_FILE = "json/bot_admin_data.json"
 
 
 def parse_time_limit(raw: str) -> tuple[float | None, str] | None:

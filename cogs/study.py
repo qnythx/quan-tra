@@ -15,7 +15,7 @@ try:
 except ImportError:
     genai = None
 
-STUDY_FILE = "study_data.json"
+STUDY_FILE = "json/study_data.json"
 STUDY_FILES_DIR = "study_files"
 DEFAULT_SUBJECTS = [
     "Toán", "Ngữ văn", "Tiếng Anh", "KHTN", "Vật lí", "Hóa học", "Sinh học",

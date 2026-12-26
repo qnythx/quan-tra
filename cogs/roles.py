@@ -8,7 +8,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-ROLES_FILE = "role_panels.json"
+ROLES_FILE = "json/role_panels.json"
 
 
 class RolePanelModal(discord.ui.Modal, title="Tùy Chỉnh Bảng Nhận Role"):

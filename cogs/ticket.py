@@ -11,7 +11,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-TICKET_CONFIG_FILE = "ticket_config.json"
+TICKET_CONFIG_FILE = "json/ticket_config.json"
 
 DEFAULT_GUILD_CFG = {
     "category_id": None,

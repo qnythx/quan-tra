@@ -8,7 +8,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-STICKY_FILE = "sticky_messages.json"
+STICKY_FILE = "json/sticky_messages.json"
 
 
 class StickyEditModal(discord.ui.Modal, title="Cấu Hình Sticky Message"):

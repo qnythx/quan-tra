@@ -16,7 +16,7 @@ except ImportError:
     Image = None
 
 
-STATS_FILE = "music_stats.json"
+STATS_FILE = "json/music_stats.json"
 TICK_SECONDS = 30
 
 # Bảng màu riêng của Quán Trà: Slate Đêm + Xanh Ngọc + Vàng Hổ Phách

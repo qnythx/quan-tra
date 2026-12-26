@@ -8,7 +8,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-COUNT_FILE = "membercount_config.json"
+COUNT_FILE = "json/membercount_config.json"
 
 
 class CountSetupView(discord.ui.View):

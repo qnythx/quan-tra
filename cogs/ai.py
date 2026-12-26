@@ -6,7 +6,7 @@ from discord.ext import commands
 from google import genai
 from google.genai import types
 
-AI_MEMORY_FILE = "ai_memory.json"
+AI_MEMORY_FILE = "json/ai_memory.json"
 MAX_HISTORY_MESSAGES = 30
 
 

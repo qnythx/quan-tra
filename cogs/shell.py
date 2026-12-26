@@ -142,7 +142,7 @@ class ShellCog(commands.Cog):
         em.set_footer(text=f"Ping: {ping_ms}ms · Guilds: {len(self.bot.guilds)} · ShellCog uptime: {h}h{m}m{s}s")
         await ctx.send(embed=em)
 
-    @commands.command(name="shcat", aliases=["readf", "viewfile"])
+    @commands.command(name="shcat")
     async def cat_cmd(self, ctx: commands.Context, rel_path: str):
         """(Owner) Doc file trong /storage/emulated/0/quantra."""
         if not self._is_owner(ctx.author.id):

@@ -5,7 +5,7 @@ import discord
 from discord.ext import commands
 
 
-FORWARD_FILE = "forward_channels.json"
+FORWARD_FILE = "json/forward_channels.json"
 WEBHOOK_NAME = "QuanTraForward"
 
 

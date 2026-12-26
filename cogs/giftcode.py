@@ -11,7 +11,7 @@ import time
 import discord
 from discord.ext import commands
 
-GIFTCODE_FILE = "giftcodes.json"
+GIFTCODE_FILE = "json/giftcodes.json"
 
 
 def _parse_duration(raw: str) -> float | None:

@@ -7,7 +7,7 @@ import shutil
 import discord
 from discord.ext import commands
 
-VM_FILE = "voicemaster.json"
+VM_FILE = "json/voicemaster.json"
 
 
 # ---------------------------------------------------------------------------

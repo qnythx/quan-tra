@@ -10,7 +10,7 @@ import time
 import discord
 from discord.ext import commands, tasks
 
-PARTNER_FILE = "partner_data.json"
+PARTNER_FILE = "json/partner_data.json"
 INVITE_RE = re.compile(r"(https?://)?(discord\.gg|discord\.com/invite|dsc\.gg)/([A-Za-z0-9-]+)", re.I)
 VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
 WEEKLY_PARTNER_IDS = [1103717241268207636, 1257537453762285590]

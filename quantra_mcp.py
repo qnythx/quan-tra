@@ -1,3 +1,4 @@
+from mcp.server.transport_security import TransportSecuritySettings
 """
 Quán Trà Workspace — Remote MCP Server cho bot Discord Quán Trà.
 
@@ -99,6 +100,7 @@ mcp = FastMCP(
         "Không tự ý sửa thêm file, dòng code hoặc giá trị khác ngoài yêu cầu — "
         "nếu thấy cần sửa thêm thì PHẢI hỏi và chờ người dùng đồng ý trước khi gọi tool ghi."
     ),
+    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
 )
 
 

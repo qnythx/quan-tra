@@ -18,9 +18,9 @@ from discord.ext import commands, tasks
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ENV_PATH = ".env"
-INBOX_CONFIG_FILE = "mail_inbox_config.json"
-ACCOUNTS_FILE = "mail_accounts.json"
-REPLY_CACHE_FILE = "mail_reply_cache.json"
+INBOX_CONFIG_FILE = "json/mail_inbox_config.json"
+ACCOUNTS_FILE = "json/mail_accounts.json"
+REPLY_CACHE_FILE = "json/mail_reply_cache.json"
 
 CATEGORY_META = {
     "primary": ("📩 Chính (Primary)", discord.Color.green()),

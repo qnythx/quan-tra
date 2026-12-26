@@ -58,7 +58,7 @@ CHARSET_BY_MODE = {"c": CHARS, "l": LETTERS, "s": SEMI}
 MODE_LABEL = {"c": "chữ+số+ký tự", "l": "chỉ chữ", "s": "semi (chữ+số)"}
 
 # ---------- Ghi username trống vào chủ đề (topic) kênh tương ứng ----------
-TOPIC_CONFIG_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "topic_channels.json")
+TOPIC_CONFIG_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "json", "topic_channels.json")
 TOPIC_COOLDOWN = 600  # giây - Discord chỉ cho đổi topic ~2 lần/10 phút/kênh
 TOPIC_MAX_NAMES = 20  # giữ topic gọn, dưới giới hạn 1024 ký tự của Discord
 TOPIC_RE = re.compile(r"✅ Tên trống: (.*?)(?:\s*—|$)")

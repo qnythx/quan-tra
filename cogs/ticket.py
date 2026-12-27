@@ -214,6 +214,19 @@ class TicketSetupView(discord.ui.View):
         await interaction.response.edit_message(embed=self.cog.build_setup_embed(interaction.guild))
 
 
+class TicketReasonModal(discord.ui.Modal, title='Lý Do Mở Ticket'):
+    def __init__(self, cog, cfg):
+        super().__init__(); self.cog=cog; self.qi=[]
+        qs=[q for q in (cfg.get('questions') or []) if isinstance(q,dict) and q.get('label')][:5] or [{'label':'Lý do tạo ticket','placeholder':'Mô tả vấn đề...','required':True,'style':'paragraph'}]
+        for q in qs:
+            ti=discord.ui.TextInput(label=str(q['label'])[:45],placeholder=(str(q.get('placeholder') or '')[:100] or None),required=bool(q.get('required',True)),style=discord.TextStyle.short if q.get('style')=='short' else discord.TextStyle.paragraph,max_length=500)
+            self.add_item(ti); self.qi.append((str(q['label'])[:45],ti))
+    async def on_submit(self, i):
+        await i.response.defer(ephemeral=True)
+        ans=[{'q':l,'a':(t.value or '').strip() or '—'} for l,t in self.qi]
+        ok,msg=await self.cog.create_ticket_channel(i.guild,i.user,answers=ans)
+        await i.followup.send(msg,ephemeral=True)
+
 class TicketPanelView(discord.ui.View):
     def __init__(self, cog: "TicketCog"):
         super().__init__(timeout=None)
@@ -221,6 +234,8 @@ class TicketPanelView(discord.ui.View):
 
     @discord.ui.button(label="Mở Ticket", emoji="🎫", style=discord.ButtonStyle.success, custom_id="quantra:ticket_open")
     async def btn_open(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cfg = self.cog.get_cfg(interaction.guild_id)
+        if cfg.get("ask_reason", True): return await interaction.response.send_modal(TicketReasonModal(self.cog, cfg))
         await interaction.response.defer(ephemeral=True)
         ok, msg = await self.cog.create_ticket_channel(interaction.guild, interaction.user)
         await interaction.followup.send(msg, ephemeral=True)
@@ -356,7 +371,7 @@ class TicketCog(commands.Cog):
         embed.set_footer(text=f"{guild.name} • Hệ thống Ticket")
         return embed
 
-    async def create_ticket_channel(self, guild: discord.Guild, user: discord.Member) -> tuple[bool, str]:
+    async def create_ticket_channel(self, guild: discord.Guild, user: discord.Member, answers=None) -> tuple[bool, str]:
         cfg = self.get_cfg(guild.id)
         active = []
         for ch_id, meta in list(self.open_tickets.items()):
@@ -396,6 +411,7 @@ class TicketCog(commands.Cog):
             "owner_id": user.id,
             "opened_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "claimed_by": None,
+            "answers": answers or [],
         }
         self.save_cfg()
 
@@ -414,6 +430,8 @@ class TicketCog(commands.Cog):
         embed.add_field(name="📌 Trạng thái", value="Chờ đội hỗ trợ", inline=True)
         if role:
             embed.add_field(name="🛡️ Bộ phận hỗ trợ", value=role.mention, inline=True)
+        for it in (answers or [])[:5]:
+            embed.add_field(name=f"❓ {it['q']}",value=it["a"][:1000],inline=False)
         embed.set_footer(text="Dùng các nút bên dưới để nhận hỗ trợ, xuất Transcript hoặc đóng ticket.")
 
         ping_text = f"{user.mention}" + (f" {role.mention}" if role else "")

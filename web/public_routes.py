@@ -39,13 +39,29 @@ def _make_user_bio(dash):
             return web.Response(text=render_bio_html(slug,prof,get_discord_presence(getattr(dash,"bot",None),prof)),content_type="text/html")
         return _h
 
+async def _api_bio_get(q):
+    from cogs.biolink import load_bio
+    slug = q.match_info['slug'].lower().strip()
+    prof = load_bio(slug)
+    if not prof: return web.json_response({'ok': False, 'error': 'not_found'}, status=404)
+    return web.json_response({'ok': True, 'slug': slug, 'profile': prof})
+
+async def _api_bio_post(q):
+    from cogs.biolink import load_bio, save_bio
+    slug = q.match_info['slug'].lower().strip()
+    data = await q.json()
+    prof = data.get('profile', data) if isinstance(data, dict) else {}
+    old = load_bio(slug) or {}
+    for k in ('views', 'unique_views', 'viewers', 'owner_id'):
+        if k in old and k not in prof: prof[k] = old[k]
+    save_bio(slug, prof)
+    return web.json_response({'ok': True, 'slug': slug})
 def setup_public_routes(app: web.Application, dash) -> None:
     r = app.router
     r.add_get("/bio", _handle_bio)
     r.add_get("/bio-studio", _handle_bio_studio)
     r.add_get("/api/bio/{slug}", _api_bio_get)
     r.add_post("/api/bio/{slug}", _api_bio_post)
-    r.add_get("/bio-studio", _handle_bio_studio)
     r.add_get("/u/{slug}", _make_user_bio(dash))
     r.add_get("/server", _handle_server)
     r.add_get("/s", _handle_server)
@@ -54,3 +70,5 @@ def setup_public_routes(app: web.Application, dash) -> None:
     r.add_get("/p/{pid}", _preview_handler(dash, "ep_preview_page"))
     r.add_get("/p/{pid}/raw", _preview_handler(dash, "ep_preview_raw"))
     r.add_get("/p/{pid}/download", _preview_handler(dash, "ep_preview_download"))
+    from web.api_routes import setup_api_routes
+    setup_api_routes(app, dash)

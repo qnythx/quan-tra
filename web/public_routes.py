@@ -25,9 +25,28 @@ def _preview_handler(dash, method_name: str):
 async def _handle_bio(q):
     return web.Response(text=open("web/bio.html",encoding="utf-8").read(),content_type="text/html")
 
+async def _handle_bio_studio(q):
+        return web.Response(text=open("web/bio_studio.html",encoding="utf-8").read(),content_type="text/html")
+
+def _make_user_bio(dash):
+        async def _h(q):
+            from cogs.biolink import load_bio, record_view, get_discord_presence, render_bio_html
+            slug = q.match_info["slug"].lower()
+            prof = load_bio(slug)
+            if not prof: return web.Response(text="404",status=404)
+            ip = q.headers.get("X-Forwarded-For",q.remote or "").split(",")[0].strip()
+            prof = record_view(slug,prof,ip,q.headers.get("User-Agent",""))
+            return web.Response(text=render_bio_html(slug,prof,get_discord_presence(getattr(dash,"bot",None),prof)),content_type="text/html")
+        return _h
+
 def setup_public_routes(app: web.Application, dash) -> None:
     r = app.router
     r.add_get("/bio", _handle_bio)
+    r.add_get("/bio-studio", _handle_bio_studio)
+    r.add_get("/api/bio/{slug}", _api_bio_get)
+    r.add_post("/api/bio/{slug}", _api_bio_post)
+    r.add_get("/bio-studio", _handle_bio_studio)
+    r.add_get("/u/{slug}", _make_user_bio(dash))
     r.add_get("/server", _handle_server)
     r.add_get("/s", _handle_server)
     r.add_get("/invite", _handle_invite)

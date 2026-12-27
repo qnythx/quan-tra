@@ -22,6 +22,7 @@ SHARD_COUNT = int(os.getenv("BOT_SHARD_COUNT", "2"))  # Có thể đổi trong .
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
+intents.presences = True
 
 # CAI DAT RIENG TUNG SERVER (prefix tuy chinh, ngon ngu mac dinh)
 settings_store = guild_settings.GuildSettings()

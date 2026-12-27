@@ -234,8 +234,11 @@ class TicketPanelView(discord.ui.View):
 
     @discord.ui.button(label="Mở Ticket", emoji="🎫", style=discord.ButtonStyle.success, custom_id="quantra:ticket_open")
     async def btn_open(self, interaction: discord.Interaction, button: discord.ui.Button):
-        cfg = self.cog.get_cfg(interaction.guild_id)
-        if cfg.get("ask_reason", True): return await interaction.response.send_modal(TicketReasonModal(self.cog, cfg))
+        try:
+            cfg = self.cog.get_cfg(interaction.guild_id)
+            if cfg.get("ask_reason", True): return await interaction.response.send_modal(TicketReasonModal(self.cog, cfg))
+        except Exception as e:
+            return await interaction.response.send_message(f"ERR: {type(e).__name__}: {e}", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         ok, msg = await self.cog.create_ticket_channel(interaction.guild, interaction.user)
         await interaction.followup.send(msg, ephemeral=True)

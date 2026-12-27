@@ -413,7 +413,7 @@ class SmartNoPrefixCog(commands.Cog, name="SmartNoPrefix"):
         num_match = VOLUME_NUM_RE.match(raw)
         if num_match:
             val = int(num_match.group(1))
-            if 0 <= val <= 150:
+            if 1 <= val <= 150:
                 vol_cmd = self._find_cmd(["volume", "vol", "v"])
                 if vol_cmd:
                     emoji = QUIET_CMD_REACTIONS.get(vol_cmd.name.lower(), "🔊") if quiet_enabled else None
@@ -422,6 +422,22 @@ class SmartNoPrefixCog(commands.Cog, name="SmartNoPrefix"):
 
         parts = raw.split(None, 1)
         first = parts[0].lower()
+        if first == 's' and len(parts) > 1:
+            pc = self._find_cmd(['play', 'p'])
+            if pc:
+                await self._invoke_like_command(message, f'{prefix}{pc.name} {parts[1].strip()}')
+                return
+        if first == 'st' and len(parts) == 1:
+            sc = self._find_cmd(['stop', 'leave', 'disconnect'])
+            if sc:
+                await self._invoke_like_command(message, f'{prefix}{sc.name}', quiet_emoji='⏹️' if quiet_enabled else None)
+                await self._clear_sticky(message.channel)
+                return
+        if first == 'j' and len(parts) == 1:
+            jc = self._find_cmd(['join', 'j'])
+            if jc:
+                await self._invoke_like_command(message, f'{prefix}{jc.name}', quiet_emoji='✅' if quiet_enabled else None)
+                return
         if first in allow:
             cmd = self.bot.get_command(first)
             if cmd is not None:
@@ -433,11 +449,7 @@ class SmartNoPrefixCog(commands.Cog, name="SmartNoPrefix"):
                     await self._clear_sticky(message.channel)
                 return
 
-        if isinstance(message.author, discord.Member) and message.author.voice and message.author.voice.channel and len(raw) >= 2:
-            pc = self._find_cmd(['play', 'p'])
-            if pc:
-                await self._invoke_like_command(message, f'{prefix}{pc.name} {raw}')
-                return
+
 
         if rule.get("sticky", True) and message.channel.id in self._sticky:
             self._schedule_sticky_refresh(message.channel)

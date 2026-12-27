@@ -6,3 +6,8 @@ music/
 __pycache__/
 *.pyc
 *.tmp
+
+json/
+_trash/
+*.log
+*.bak

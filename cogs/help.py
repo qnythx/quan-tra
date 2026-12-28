@@ -66,8 +66,8 @@ def _get_group_key(cmd: commands.Command) -> str:
     return "util"
 
 
-TEA_COLOR = 0xC7A474
-OWNER_COLOR = 0xB07D52
+TEA_COLOR = 0x2B2D31
+OWNER_COLOR = 0x1E1F22
 
 
 def _build_home_embed(
@@ -81,7 +81,7 @@ def _build_home_embed(
     pages: Optional[List[Tuple[str, str, List[commands.Command]]]] = None,
 ) -> discord.Embed:
     embed = discord.Embed(
-        title="Quán Trà — Sổ tay lệnh",
+        title="Danh sách lệnh",
         description=(
             f"Tiền tố máy chủ này: **`{prefix}`**  ·  **{total_cmds}** lệnh "
             f"({user_count} phổ thông, {owner_count} owner) trên **{cog_count}** cogs.\n"
@@ -97,7 +97,7 @@ def _build_home_embed(
                 value=f"{len(cmds)} lệnh",
                 inline=True,
             )
-    embed.set_footer(text="Quán Trà · Chọn mục bên dưới hoặc dùng nút Trước / Tiếp")
+    embed.set_footer(text="Chọn mục bên dưới hoặc chuyển trang")
     return embed
 
 
@@ -147,7 +147,7 @@ def _build_cmd_embed(author: discord.abc.User, cmd: commands.Command, prefix: st
         )
     if cmd.cog_name:
         embed.add_field(name="Nhóm / Cog", value=f"`{cmd.cog_name}`", inline=True)
-    embed.set_footer(text="Quán Trà · Sổ tay lệnh")
+    embed.set_footer(text="Quán Trà")
     return embed
 
 
@@ -353,9 +353,9 @@ class HelpCog(commands.Cog, name="HelpCog"):
                     for c in sorted(matches, key=lambda x: x.name)[:20]
                 ]
                 embed = discord.Embed(
-                    title=f"🔎 Kết quả cho `{raw}` ({len(matches)} lệnh)",
+                    title=f"Kết quả cho `{raw}` ({len(matches)} lệnh)",
                     description="\n".join(lines)[:4000],
-                    color=discord.Color.green(),
+                    color=TEA_COLOR,
                 )
                 embed.set_footer(text=f"Quán Trà · Xem chi tiết: {PREFIX}help <tên lệnh>")
                 return await ctx.send(embed=embed)

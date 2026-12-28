@@ -394,3 +394,20 @@ def setup_api_routes(app: web.Application, dash) -> None:
     _get("/api/economy/{user_id}", api_economy_user)
     _get("/api/giftcodes", api_giftcodes)
     _get("/api/data/{module}", api_json_module)
+    async def api_avatar(q: web.Request):
+        raw = q.match_info['user_id'].split('.')[0]
+        if not raw.isdigit(): return web.json_response({'ok': False, 'error': 'invalid_id'}, status=400)
+        uid = int(raw)
+        bot = _get_bot(dash)
+        if not bot: return web.json_response({'ok': False, 'error': 'bot_unavailable'}, status=503)
+        u = bot.get_user(uid)
+        if not u:
+            try: u = await bot.fetch_user(uid)
+            except Exception: return web.json_response({'ok': False, 'error': 'not_found'}, status=404)
+        sz = q.query.get('size', '512')
+        try: sz = min(2048, max(64, int(sz)))
+        except ValueError: sz = 512
+        url = u.display_avatar.with_size(sz).url
+        raise web.HTTPFound(location=url)
+
+    _get('/api/avatar/{user_id}', api_avatar)

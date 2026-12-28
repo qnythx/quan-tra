@@ -707,9 +707,20 @@ class StudyCog(commands.Cog, name="Study"):
                 out_path = os.path.join(user_dir, f"{uuid.uuid4().hex[:6]}_{safe_name}")
                 try:
                     data_bytes = await att.read()
-                    with open(out_path, "wb") as wf:
-                        wf.write(data_bytes)
-                    local_files.append(out_path)
+                    _u = False
+                    _e = os.path.splitext(safe_name)[1].lower()
+                    if _e in (".png",".jpg",".jpeg",".webp",".gif") and len(data_bytes)<=8388608:
+                        try:
+                            from cogs.cdn import _gh_upload, _safe_name
+                            _c = _safe_name(f"study_{uuid.uuid4().hex[:6]}", _e)
+                            _o,_,_,_r = await _gh_upload(_c, data_bytes, f"cdn: {_c}")
+                            if _o and _r:
+                                link = _r if (not link or "discordapp" in link) else link
+                                _u = True
+                        except Exception: pass
+                    if not _u:
+                        with open(out_path, "wb") as wf: wf.write(data_bytes)
+                        local_files.append(out_path)
                 except Exception:
                     pass
 
@@ -785,6 +796,36 @@ class StudyCog(commands.Cog, name="Study"):
             f"Gõ `t!study` để xem đầy đủ tài liệu và ảnh vở nha!"
         )
 
+
+    @commands.Cog.listener()
+    async def on_message(self, m: discord.Message):
+        if m.author.bot or not isinstance(m.channel,discord.Thread) or m.channel.parent_id!=1580939776964427868: return
+        t=(m.content or "").strip()
+        if t.lower().startswith("t!") or (not t and not m.attachments): return
+        ud=self.get_user_data(m.author.id)
+        if any(d.get("msg_id")==m.id for d in ud["docs"]): return
+        sj=m.channel.name.strip()[:50]
+        tl=(t.splitlines()[0] if t else m.attachments[0].filename)[:120]
+        lk,us,lf="",[],[]
+        for x in m.attachments:
+            fn=os.path.basename(x.filename or "f.bin"); e=os.path.splitext(fn)[1].lower(); b=await x.read(); ok=False
+            if e in (".png",".jpg",".jpeg",".webp",".gif") and len(b)<=8388608:
+                try:
+                    from cogs.cdn import _gh_upload,_safe_name
+                    cn=_safe_name(f"study_{uuid.uuid4().hex[:6]}",e)
+                    ok,_,_,rw=await _gh_upload(cn,b,f"cdn:{cn}")
+                    if ok and rw: us.append(rw)
+                except Exception: ok=False
+            if not ok:
+                dr=os.path.join(STUDY_FILES_DIR,str(m.author.id)); os.makedirs(dr,exist_ok=True)
+                op=os.path.join(dr,f"{uuid.uuid4().hex[:6]}_{fn}"); open(op,"wb").write(b); lf.append(op)
+        if us: lk=us[0]
+        bd=t+("\n"+"\n".join(us[1:]) if len(us)>1 else "")
+        ud["docs"].insert(0,{"id":uuid.uuid4().hex[:8],"msg_id":m.id,"title":tl,"subject":sj,"term":"Học kì 1","exam":"Thường xuyên","kind":"Tự luận","link":lk,"content":bd,"local_files":lf,"date":_today_str()})
+        self.save()
+        try: await m.add_reaction("✅")
+        except Exception: pass
+        await m.reply(f"📚 Đã lưu **{sj}**"+(f" • {len(us)} ảnh CDN" if us else "")+(f" • {len(lf)} file" if lf else "")+(f"\n{lk}" if lk else ""),mention_author=False)
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(StudyCog(bot))

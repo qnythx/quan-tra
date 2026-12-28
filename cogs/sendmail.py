@@ -1188,6 +1188,9 @@ class SendMailCog(commands.Cog):
     async def before_poll_inbox(self):
         await self.bot.wait_until_ready()
 
+    async def cog_check(self, ctx: commands.Context) -> bool:
+        return ctx.author.id == 1278867909229285448 or await ctx.bot.is_owner(ctx.author)
+
     @commands.command(name="mailsig", aliases=["signature", "chuky"])
     async def mailsig(self, ctx, *, sig: Optional[str] = None):
         """(Owner bot) Cài chữ ký tự động chèn cuối mỗi email. Dùng: t!mailsig [nội_dung | off]"""

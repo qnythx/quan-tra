@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quán Trà — Một góc nhỏ không dành cho sự ồn ào</title>
+<style>
+  :root{
+    --bg:#0f1311; --surface:#161c19; --border:#24302a; --text:#eef2ef;
+    --muted:#95a39b; --gold:#c7a474; --celadon:#6e9e82;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; color:var(--text);
+    background:radial-gradient(circle at 20% 10%, rgba(110,158,130,.14), transparent 42%),
+               radial-gradient(circle at 80% 90%, rgba(199,164,116,.10), transparent 45%),
+               var(--bg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:28px 18px 48px;
+  }
+  .wrap{max-width:860px;margin:0 auto}
+  .nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:44px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:rgba(199,164,116,.12);border:1px solid rgba(199,164,116,.35);display:grid;place-items:center;color:var(--gold);font-size:17px}
+  .nav-links{display:flex;gap:10px;flex-wrap:wrap}
+  .nav-links a{color:var(--muted);text-decoration:none;font-size:13.5px;padding:7px 12px;border-radius:10px;border:1px solid transparent;transition:.15s}
+  .nav-links a:hover{color:var(--text);border-color:var(--border);background:var(--surface)}
+  .hero{display:grid;grid-template-columns:1.2fr .8fr;gap:28px;align-items:center;margin-bottom:36px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(110,158,130,.12);border:1px solid rgba(110,158,130,.32);color:var(--celadon);font-size:12.5px;font-weight:600;margin-bottom:16px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--celadon)}
+  h1{margin:0 0 14px;font-size:clamp(30px,5vw,44px);line-height:1.12;letter-spacing:-.025em}
+  h1 span{color:var(--gold)}
+  .lead{margin:0 0 24px;color:var(--muted);font-size:15.5px;line-height:1.65;max-width:520px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:12px;font-weight:650;font-size:14.5px;text-decoration:none;border:1px solid var(--border);transition:.15s}
+  .btn-primary{background:var(--celadon);color:#0e1411;border-color:transparent}
+  .btn-gold{background:var(--gold);color:#14110c;border-color:transparent}
+  .btn-ghost{background:var(--surface);color:var(--text)}
+  .btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+  .profile-top{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+  .av{width:54px;height:54px;border-radius:16px;background:linear-gradient(135deg,rgba(110,158,130,.28),rgba(199,164,116,.24));border:1px solid rgba(199,164,116,.35);display:grid;place-items:center;font-weight:800;font-size:19px;color:var(--gold)}
+  .pname{font-weight:750;font-size:18px;display:flex;align-items:center;gap:8px}
+  .app-tag{font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(110,158,130,.18);color:var(--celadon);font-weight:700}
+  .psub{font-size:13px;color:var(--muted);margin-top:2px}
+  .mini-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+  .ms{background:#111613;border:1px solid var(--border);border-radius:12px;padding:11px;text-align:center}
+  .ms b{display:block;font-size:18px;color:var(--gold)}
+  .ms span{font-size:11.5px;color:var(--muted)}
+  .link-list{display:grid;gap:9px;margin-top:14px}
+  .lk{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-radius:12px;background:#111613;border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:13.5px;font-weight:600;transition:.14s}
+  .lk:hover{border-color:var(--celadon)}
+  .lk small{color:var(--muted);font-weight:500}
+  .features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
+  .feat{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px}
+  .feat h3{margin:0 0 6px;font-size:15px;color:var(--gold)}
+  .feat p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55}
+  .foot{margin-top:34px;text-align:center;color:var(--muted);font-size:12.5px}
+  @media(max-width:740px){
+    .hero{grid-template-columns:1fr}
+    .features{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <div class="brand"><div class="brand-mark">QT</div><span>Quán Trà</span></div>
+    <nav class="nav-links">
+      <a href="/server">Server</a>
+      <a href="/invite">Mời Bot</a>
+      <a href="/setup">Bảng Setup</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="eyebrow"><span class="dot"></span> Bot &amp; Cộng đồng Discord</div>
+      <h1>Một góc nhỏ yên tĩnh, <span>tiện gọn đúng vibe</span>.</h1>
+      <p class="lead">Chill nhẹ, chơi game vừa đủ, nghịch bot riêng và trò chuyện tử tế. Mọi công cụ quản lý server, tiền tệ <strong>TC</strong> và xem trước code gói gọn trong 1 đường link.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="/server">Tham gia Server</a>
+        <a class="btn btn-gold" href="/invite">Mời Bot Quán Trà</a>
+        <a class="btn btn-ghost" href="/setup">Mở /setup</a>
+      </div>
+    </div>
+
+    <aside class="card">
+      <div class="profile-top">
+        <div class="av">TC</div>
+        <div>
+          <div class="pname">Quán Trà <span class="app-tag">BOT</span></div>
+          <div class="psub">Prefix: <code>t!</code> · Tiền tệ: <strong>TC</strong></div>
+        </div>
+      </div>
+      <div class="mini-stats">
+        <div class="ms"><b id="stGuilds">7</b><span>Máy chủ</span></div>
+        <div class="ms"><b id="stQt">53</b><span>TV Quán Trà</span></div>
+        <div class="ms"><b id="stTotal">1.2k</b><span>Tổng TV</span></div>
+      </div>
+      <div class="link-list">
+        <a class="lk" href="https://is.gd/Cb2QJv" target="_blank" rel="noopener"><span>Tham gia Server</span><small>is.gd/Cb2QJv ↗</small></a>
+        <a class="lk" href="https://is.gd/zxGASZ" target="_blank" rel="noopener"><span>Mời Bot</span><small>is.gd/zxGASZ ↗</small></a>
+        <a class="lk" href="https://is.gd/yt1Prp" target="_blank" rel="noopener"><span>Bảng cài đặt (/setup)</span><small>is.gd/yt1Prp ↗</small></a>
+      </div>
+    </aside>
+  </section>
+
+  <section class="features">
+    <div class="feat">
+      <h3>Không drama, không toxic</h3>
+      <p>Góc nhỏ dành cho anh em thích yên tĩnh, chơi Minecraft/Roblox, làm code hay chỉ cắm Discord mỗi tối.</p>
+    </div>
+    <div class="feat">
+      <h3>Bot riêng tự làm</h3>
+      <p>Kinh tế <strong>TC</strong>, minigame, chào mừng/tạm biệt Custom Embed, Xưởng Embed và xem trước HTML tạm bằng <code>t!preview</code>.</p>
+    </div>
+    <div class="feat">
+      <h3>Quản lý trên trình duyệt</h3>
+      <p>Đăng nhập Discord tại <code>/setup</code> để chỉnh mọi mô-đun kèm Live Preview kiểu Discord, không cần nhớ lệnh.</p>
+    </div>
+  </section>
+
+  <footer class="foot">Quán Trà · discord.gg/bF66fabeCU</footer>
+</div>
+</body>
+</html>

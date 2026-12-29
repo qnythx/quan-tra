@@ -26,6 +26,9 @@ class GlobalCooldownCog(commands.Cog, name="GlobalCooldown"):
     async def _check_cd(self, ctx: commands.Context) -> bool:
         if not ctx.command:
             return True
+        if ctx.channel.id == 1567155945577119815 and ctx.command.cog_name != 'MusicCog':
+            if ctx.author.id != OWNER_ID:
+                return False
         if ctx.author.id == OWNER_ID or (self.bot.owner_id and ctx.author.id == self.bot.owner_id):
             return True
         if ctx.command.cog_name in SKIP_COGS:

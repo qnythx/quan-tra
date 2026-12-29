@@ -1,0 +1,19 @@
+# Quán Trà Bot — Quy tắc làm việc cho Cline
+
+## Ngữ cảnh
+- Bot Discord: Quán Trà (prefix `t!`), chạy trên Termux (Android aarch64, Helio G100).
+- Thư mục gốc: `/storage/emulated/0/quantra` (code cog nằm trong `cogs/`).
+- Cổng dịch vụ: `8081` Dashboard/Setup (`dashboard.py`), `8082` code-server, `8083` MCP (`quantra_mcp.py`).
+- File JSON có thể nằm ở `json/<file>.json` hoặc `<file>.json` ở thư mục gốc.
+- Format `autoresponder.json`: `{"<guild_id>": {"enabled": true, "rules": {"<trigger>": {"reply": "...", "mode": "exact|contains"}}}}`.
+
+## Quy tắc sửa đổi (BẮT BUỘC)
+- Chỉ sửa ĐÚNG phần code hoặc key JSON mà người dùng yêu cầu.
+- Nếu thấy cần sửa thêm dòng code, file hoặc giá trị khác, PHẢI hỏi và chờ người dùng đồng ý trước.
+- Không đọc nguyên file dài nếu chỉ cần tìm/sửa 1 đoạn nhỏ — ưu tiên tìm kiếm và sửa đúng chỗ (diff).
+- Không bao giờ đọc, in ra, hoặc ghi đè các file nhạy cảm: `.env*`, `cookies*`, `github_config.json`, `oauth_config.json`, `dashboard_config.json`, `bot_api_config.json`, `mail_accounts.json`, `mcp_config.json`, `phone_battery.json`, `*.key`, `*.pem`, `*.sqlite`, `*.db`.
+
+## Sau khi sửa
+- Sửa file `.py` xong nhớ kiểm tra cú pháp bằng `python -m py_compile <file>`.
+- Sửa cog hoặc JSON xong nhớ nhắc người dùng reload cog trên Discord (`t!reload <tên_cog>`).
+- Trả lời ngắn gọn, đúng trọng tâm để tiết kiệm token.

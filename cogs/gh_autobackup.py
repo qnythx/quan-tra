@@ -334,7 +334,7 @@ class GHAutoBackupCog(commands.Cog, name="GHAutoBackup"):
             return
         wait = await ctx.reply("Đang quét & backup lên GitHub...", mention_author=False)
         emb = await self.run_backup(trigger="Chạy tay")
-        await self._send_log(emb)
+        if ctx.channel.id!=self.cfg.get('log_channel_id'): await self._send_log(emb)
         await wait.edit(content=None, embed=emb)
 
 

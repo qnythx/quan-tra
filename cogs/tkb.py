@@ -45,7 +45,7 @@ UP_CHANNEL_ID = 1586768010973286533     # #up-thời-khóa-biểu
 WEEK_CHANNEL_ID = 1586892820072112178   # #thời-khóa-biểu (cập nhật TKB tuần)
 DAILY_CHANNEL_ID = 1587073742541160488  # #báo-bài (lịch học hôm nay)
 
-NOTIFY_HOUR_VN = 6                      # Tự báo bài từ 06:00 sáng giờ VN (UTC+7)
+NOTIFY_HOUR_VN = 17                      # Tự báo bài từ 17:00 chiều giờ VN (UTC+7)
 TKB_PATH = "json/tkb_data.json"
 STATE_PATH = "json/tkb_state.json"
 CROP_DIR = "json/tkb_crops"
@@ -389,7 +389,7 @@ class TKBCog(commands.Cog, name="TKB"):
         async with self._lock:
             now = _now_vn()
             today_iso = now.strftime("%Y-%m-%d")
-            date_vn = now.strftime("%d/%m/%Y")
+            date_vn = (now + datetime.timedelta(days=1)).strftime("%d/%m/%Y")
             state = _load_json(STATE_PATH)
             daily_ch = self._ch(DAILY_CHANNEL_ID)
             if not daily_ch:
@@ -417,15 +417,15 @@ class TKBCog(commands.Cog, name="TKB"):
             if not sched:
                 return False, "Không tìm thấy TKB của user hiện tại."
 
-            day_key = _today_key(0)
+            day_key = _today_key(1)
             items = sched.get(day_key) or []
             owner_name = str(state.get("active_user_name") or "Lớp")
             f_img = _crop_file_for(day_key)
-            embed = _format_day_embed(owner_name, day_key, items, "Hôm nay", has_img=bool(f_img))
+            embed = _format_day_embed(owner_name, day_key, items, "Ngày mai", has_img=bool(f_img))
 
             # Gửi tin mới trước, dọn hết tin cũ + ghim tin mới
             kwargs: dict[str, Any] = {
-                "content": f"☀️ **Báo bài hôm nay — {DAY_NAMES[day_key]} ({date_vn})**",
+                "content": f"📘 **Báo bài ngày mai — {DAY_NAMES[day_key]} ({date_vn})**",
                 "embed": embed,
             }
             if f_img:

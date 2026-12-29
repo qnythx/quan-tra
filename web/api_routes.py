@@ -372,6 +372,18 @@ def setup_api_routes(app: web.Application, dash) -> None:
             return web.json_response({"ok": False, "error": "file_not_found", "file": fname}, status=404)
         return web.json_response({"ok": True, "module": module, "data": data})
 
+    async def api_study(q: web.Request):
+        if not _check_api_key(q):
+            return web.json_response({"ok":False,"error":"unauthorized"},status=401)
+        d=_read_json("study_data.json",{})
+        u=str(q.query.get("user_id") or "1278867909229285448").strip()
+        sj=str(q.query.get("subject") or "").strip().lower()
+        kw=str(q.query.get("q") or "").strip().lower()
+        ds=(d.get(u) or {}).get("docs",[]) if isinstance(d,dict) else []
+        sjs=sorted({str(x.get("subject","")).strip() for x in ds if x.get("subject")})
+        out=[x for x in ds if (not sj or sj in str(x.get("subject","")).lower()) and (not kw or kw in (str(x.get("title",""))+" "+str(x.get("content",""))).lower())]
+        return web.json_response({"ok":True,"user_id":u,"count":len(out),"subjects":sjs,"docs":out})
+
     # Register routes (skip if path already registered)
     existing = {rt.resource.canonical for rt in app.router.routes() if rt.resource}
     def _get(path: str, handler):
@@ -394,6 +406,7 @@ def setup_api_routes(app: web.Application, dash) -> None:
     _get("/api/economy/{user_id}", api_economy_user)
     _get("/api/giftcodes", api_giftcodes)
     _get("/api/data/{module}", api_json_module)
+    _get("/api/study", api_study)
     async def api_avatar(q: web.Request):
         raw = q.match_info['user_id'].split('.')[0]
         if not raw.isdigit(): return web.json_response({'ok': False, 'error': 'invalid_id'}, status=400)

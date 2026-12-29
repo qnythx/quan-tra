@@ -10,24 +10,33 @@ SUPPORT_URL = "https://discord.gg/bF66fabeCU"
 PREFIX = "t!"
 
 GROUP_MAP: Dict[str, Tuple[str, str]] = {
-    "core": ("🛠️ Hệ thống & Bot", "status,HelpCog,help"),
-    "mod": ("🛡️ Quản lý & Kiểm duyệt", "moderation,automod,roles,server_manage,honeypot,logger,announce,sticky,welcome,snipe,forward,partner,username"),
-    "ai": ("🤖 AI & Hỗ trợ", "AICog,ai,translate,study,sendmail"),
-    "eco": ("🪙 Kinh tế & Xã hội", "economy,giftcode,profile,afk,membercount,counting,globalchat,stalk,ticket"),
-    "fun": ("🎮 Giải trí & Minigames", "FunExtra,fun_tools,minigames,wordchain,imagegen"),
-    "voice": ("🎧 Voice & Âm nhạc", "music,voicemaster"),
-    "util": ("📦 Tiện ích khác", "utility,autoresponder,bdfd,settings"),
-    "owner": ("👑 Lệnh Owner", "bot_admin,code,BotAPI,github_sync,GitHubSync,filemanager"),
+    "mod": ("Quản lý & Kiểm duyệt", "ModerationCog,AutoMod,RolesCog,ServerManageCog,HoneypotCog,StickyCog,WelcomeCog,PartnerCog,TicketCog,MemberCountCog,CountingCog"),
+    "voice": ("Voice & Âm nhạc", "MusicCog,VoiceMasterCog"),
+    "eco": ("Kinh tế & Mini game", "EconomyCog,GiftcodeCog,MinigamesCog,WordChainCog,Quiz,Giveaway,TopWeek"),
+    "fun": ("Giải trí", "FunExtra,FunToolsCog"),
+    "life": ("Đời sống", "Life,Birthday,AFKCog,Tiện ích nhỏ"),
+    "util": ("Tiện ích & Hỗ trợ", "UtilityCog,ProfileCog,BioLink,SnipeCog,TranslateCog,ImageGenCog,AICog,HelpCog,SettingsCog,NoPrefix"),
+}
+
+OWNER_COGS = {
+    "ShellCog", "FileManagerCog", "GitHubSyncCog", "CDN", "BotAdminCog",
+    "Dashboard", "Khac", "BotAPI", "CodeCog", "TeaCode", "PreviewCog",
+    "SendMailCog", "SetupBridge", "Shards", "SmartNoPrefix", "Stalk",
+    "Status", "GlobalChat", "ForwardCog", "AnnounceCog", "LoggerCog",
+    "BDFDCog", "UsernameCog", "Study", "StudyPost", "TKB", "AutoResponderCog",
 }
 
 OWNER_CMD_NAMES = {
     "apply", "updatezip", "autoapply", "applychannel", "setupapply",
     "setapplycat", "applycat", "autoapplyoff", "stopapply", "autoapplystatus",
     "code", "eval", "exec", "reload", "reloadall", "load", "unload",
-    "shutdown", "restart", "sync", "noprefix", "noprefixoff",
+    "shutdown", "restart", "sync", "noprefix", "noprefixoff", "noprefixlist",
+    "add", "remove", "creategiftcode", "glowup", "wakelock", "cogs",
+    "sh", "py", "tail", "sys", "shcat", "git", "startall",
     "api", "apiinfo", "apikey", "apitoggle",
     "ghsetup", "ghpush", "ghpull", "ghstatus", "ghcleanjson", "ghauto",
     "dtpinchannel", "phonepinsetup", "statusalert", "stream", "setstatus",
+    "ohelp", "ownerhelp", "devhelp",
 }
 
 _COG_TO_GROUP: Dict[str, str] = {}
@@ -38,7 +47,9 @@ for _gk, (_title, _csv) in GROUP_MAP.items():
 
 
 def _is_owner_cmd(cmd: commands.Command) -> bool:
-    if cmd.name.lower() in OWNER_CMD_NAMES:
+    if cmd.name.lower() in OWNER_CMD_NAMES or cmd.qualified_name.lower() in OWNER_CMD_NAMES:
+        return True
+    if cmd.cog_name in OWNER_COGS or cmd.cog_name is None:
         return True
     cog_low = (cmd.cog_name or "").lower()
     if cog_low in ("bot_admin", "code", "botapi", "github_sync", "githubsync", "filemanager", "codecog"):
@@ -83,8 +94,7 @@ def _build_home_embed(
     embed = discord.Embed(
         title="Danh sách lệnh",
         description=(
-            f"Tiền tố máy chủ này: **`{prefix}`**  ·  **{total_cmds}** lệnh "
-            f"({user_count} phổ thông, {owner_count} owner) trên **{cog_count}** cogs.\n"
+            f"Tiền tố máy chủ này: **`{prefix}`**  ·  **{user_count}** lệnh trên **{cog_count}** mục.\n"
             f"Tra cứu nhanh: `{prefix}help <tên lệnh hoặc từ khóa>` · "
             f"[Máy chủ hỗ trợ]({SUPPORT_URL})"
         ),
@@ -97,7 +107,7 @@ def _build_home_embed(
                 value=f"{len(cmds)} lệnh",
                 inline=True,
             )
-    embed.set_footer(text="Chọn mục bên dưới hoặc chuyển trang")
+    embed.set_footer(text="Quán Trà · Chọn mục bên dưới hoặc dùng nút Trước / Tiếp")
     return embed
 
 
@@ -299,6 +309,7 @@ class HelpCog(commands.Cog, name="HelpCog"):
 
     def _collect_pages(self) -> Tuple[List[Tuple[str, str, List[commands.Command]]], int, int, int]:
         groups: Dict[str, List[commands.Command]] = {k: [] for k in GROUP_MAP}
+        owner_list: List[commands.Command] = []
         seen = set()
         for cmd in sorted(self.bot.commands, key=lambda c: c.name):
             if cmd.hidden or cmd.name in seen:
@@ -312,7 +323,7 @@ class HelpCog(commands.Cog, name="HelpCog"):
             if groups.get(gk)
         ]
         total = sum(len(cmds) for _, _, cmds in pages)
-        owner_count = len(groups.get("owner", []))
+        owner_count = len(owner_list)
         return pages, total, total - owner_count, owner_count
 
     @commands.command(name="help", aliases=["h", "lenh", "commands"])
@@ -327,7 +338,7 @@ class HelpCog(commands.Cog, name="HelpCog"):
 
             # 1) Khớp đúng tên lệnh / alias (vd: t!help ping)
             found = self.bot.get_command(q)
-            if found:
+            if found and (not _is_owner_cmd(found) or ctx.author.id == OWNER_ID):
                 return await ctx.send(embed=_build_cmd_embed(ctx.author, found))
 
             # 2) Khớp tên nhóm (vd: t!help owner, t!help fun...)
@@ -339,7 +350,7 @@ class HelpCog(commands.Cog, name="HelpCog"):
             # 3) Tự động tìm gần đúng theo tên, alias, mô tả hoặc cog
             matches = [
                 c for c in self.bot.commands
-                if not c.hidden and (
+                if not c.hidden and (not _is_owner_cmd(c) or ctx.author.id == OWNER_ID) and (
                     q in c.name.lower()
                     or any(q in a.lower() for a in c.aliases)
                     or q in (c.short_doc or "").lower()
@@ -362,14 +373,44 @@ class HelpCog(commands.Cog, name="HelpCog"):
 
             return await ctx.send(
                 embed=discord.Embed(
-                    title="❌ Không tìm thấy lệnh",
+                    title="Không tìm thấy lệnh",
                     description=f"Không tìm thấy `{raw}`. Thử `{PREFIX}hotro {raw}` để hỏi AI nhé.",
-                    color=discord.Color.red(),
+                    color=TEA_COLOR,
                 )
             )
 
         view = HelpView(self.bot, ctx.author, pages, total_cmds, user_count, owner_count, start_page=0)
         await ctx.send(embed=view.current_embed(), view=view)
+
+
+    @commands.command(name="ohelp", aliases=["ownerhelp", "devhelp"], hidden=True)
+    async def owner_help(self, ctx: commands.Context):
+        """Danh sách lệnh Owner / hệ thống (chỉ Owner)."""
+        if ctx.author.id != OWNER_ID and not (self.bot.owner_id and ctx.author.id == self.bot.owner_id):
+            return
+        grouped: Dict[str, List[str]] = {}
+        for cmd in sorted(self.bot.commands, key=lambda c: (c.cog_name or "ZZZ", c.name)):
+            if not _is_owner_cmd(cmd):
+                continue
+            grouped.setdefault(cmd.cog_name or "Khác", []).append(f"`{cmd.name}`")
+        lines = [f"**{cg}:** " + ", ".join(cmds) for cg, cmds in grouped.items()]
+        chunks: List[str] = []
+        buf = ""
+        for line in lines:
+            if len(buf) + len(line) + 1 > 3800:
+                chunks.append(buf)
+                buf = line
+            else:
+                buf = (buf + "\n" + line).strip()
+        if buf:
+            chunks.append(buf)
+        for i, chunk in enumerate(chunks, 1):
+            emb = discord.Embed(
+                title=f"Owner ({i}/{len(chunks)})" if len(chunks) > 1 else "Owner",
+                description=chunk,
+                color=OWNER_COLOR,
+            )
+            await ctx.send(embed=emb)
 
 
 async def setup(bot: commands.Bot):

@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quán Trà — Bio Studio</title>
+<style>
+  :root {
+    --bg: #0f1311;
+    --surface: #151b18;
+    --surface-2: #1c2420;
+    --surface-3: #242e29;
+    --border: rgba(199, 164, 116, 0.18);
+    --text: #eef3ef;
+    --muted: #98a99f;
+    --celadon: #6e9e82;
+    --gold: #c7a474;
+    --danger: #d97777;
+    --radius: 14px;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100vh;
+    background:
+      radial-gradient(850px 460px at 8% -10%, rgba(110,158,130,0.14), transparent 60%),
+      radial-gradient(680px 420px at 95% 0%, rgba(199,164,116,0.10), transparent 60%),
+      var(--bg);
+    color: var(--text); font-family: var(--sans);
+  }
+  .app { max-width: 1180px; margin: 0 auto; padding: 18px 14px 40px; }
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    margin-bottom: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--celadon), #3d634d); font-size: 1.25rem;
+    box-shadow: 0 6px 18px rgba(110,158,130,0.28);
+  }
+  .brand h1 { margin: 0; font-size: 1.08rem; }
+  .brand p { margin: 2px 0 0; font-size: .78rem; color: var(--muted); }
+  .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .grid {
+    display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr); gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.32);
+  }
+  .section-title {
+    margin: 0 0 12px; font-size: .88rem; font-weight: 700; color: var(--gold);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  @media (max-width: 560px) { .fields { grid-template-columns: 1fr; } }
+  .full { grid-column: 1 / -1; }
+
+  label {
+    display: block; font-size: .72rem; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .04em; margin-bottom: 5px;
+  }
+  input[type="text"], input[type="url"], select, textarea {
+    width: 100%; background: var(--surface-2); border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 10px; color: var(--text); font-family: inherit; font-size: .9rem;
+    padding: 9px 11px; outline: none; transition: border-color .15s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--celadon); }
+  textarea { resize: vertical; min-height: 68px; }
+
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .swatch {
+    width: 28px; height: 28px; border-radius: 999px; border: 2px solid transparent;
+    cursor: pointer; transition: transform .12s;
+  }
+  .swatch:hover { transform: scale(1.08); }
+  .swatch.active { border-color: #fff; }
+  input[type="color"] {
+    width: 34px; height: 30px; padding: 0; border: 0; background: transparent; cursor: pointer;
+  }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--surface-2); border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 10px; padding: 9px 12px;
+  }
+  .toggle-row span { font-size: .86rem; font-weight: 600; }
+  .switch {
+    width: 44px; height: 24px; border-radius: 999px; background: #2c3530;
+    position: relative; border: 0; cursor: pointer; transition: background .2s;
+  }
+  .switch::after {
+    content: ""; width: 18px; height: 18px; border-radius: 999px; background: #fff;
+    position: absolute; top: 3px; left: 3px; transition: transform .2s;
+  }
+  .switch.on { background: var(--celadon); }
+  .switch.on::after { transform: translateX(20px); }
+
+  .btn {
+    border: 1px solid transparent; border-radius: 10px; padding: 9px 13px;
+    font-family: inherit; font-size: .84rem; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    text-decoration: none; white-space: nowrap; transition: filter .15s, background .15s;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn-primary { background: linear-gradient(135deg, #6e9e82, #4e7d62); color: #0c1410; }
+  .btn-gold { background: linear-gradient(135deg, #d3b283, #b58f5e); color: #16120c; }
+  .btn-ghost { background: var(--surface-2); color: var(--text); border-color: rgba(255,255,255,0.09); }
+  .btn-danger { background: rgba(217,119,119,0.14); color: #f0a1a1; border-color: rgba(217,119,119,0.28); }
+  .btn-sm { padding: 6px 9px; font-size: .76rem; border-radius: 8px; }
+
+  .links-editor { display: grid; gap: 8px; margin-top: 8px; }
+  .link-row {
+    display: grid; grid-template-columns: 32px minmax(90px, 0.8fr) minmax(0, 1.5fr) auto;
+    gap: 8px; align-items: center;
+    background: var(--surface-2); border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 11px; padding: 8px;
+  }
+  @media (max-width: 560px) {
+    .link-row { grid-template-columns: 32px 1fr auto; }
+    .link-row input.url-in { grid-column: 1 / -1; }
+  }
+  .brand-dot {
+    width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+    background: rgba(255,255,255,0.06);
+  }
+  .row-acts { display: flex; gap: 4px; }
+
+  .add-link-bar {
+    display: grid; grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.4fr) auto;
+    gap: 8px; margin-top: 10px;
+  }
+  @media (max-width: 560px) { .add-link-bar { grid-template-columns: 1fr; } }
+
+  /* Live Preview */
+  .preview-wrap { position: sticky; top: 14px; }
+  .preview-stage {
+    position: relative; border-radius: 18px; overflow: hidden;
+    min-height: 500px; padding: 26px 18px;
+    background:
+      radial-gradient(600px 320px at 15% -10%, rgba(110,158,130,0.22), transparent 60%),
+      radial-gradient(500px 280px at 90% 10%, rgba(199,164,116,0.14), transparent 60%),
+      #131715;
+    background-size: cover; background-position: center;
+    border: 1px solid var(--border);
+    display: grid; place-items: center;
+  }
+  .pv-card {
+    width: 100%; max-width: 360px;
+    background: rgba(19, 25, 22, 0.76); backdrop-filter: blur(16px);
+    border: 1px solid rgba(199,164,116,0.22); border-radius: 20px;
+    padding: 24px 18px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+  }
+  .pv-avt {
+    width: 84px; height: 84px; border-radius: 999px; object-fit: cover;
+    border: 2px solid var(--pv-accent, #6e9e82);
+    box-shadow: 0 0 22px rgba(110,158,130,0.35);
+    background: #1b2420; margin: 0 auto; display: grid; place-items: center; font-size: 2rem;
+  }
+  .pv-name { margin: 12px 0 4px; font-size: 1.32rem; font-weight: 700; }
+  .pv-handle {
+    display: inline-block; font-size: .78rem; color: var(--gold);
+    background: rgba(199,164,116,0.12); padding: 3px 10px; border-radius: 999px;
+    border: 1px solid rgba(199,164,116,0.22);
+  }
+  .pv-desc { margin: 12px 0; font-size: .88rem; color: #dbe6df; min-height: 20px; }
+  .pv-soc { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .pv-soc a {
+    width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
+    text-decoration: none;
+  }
+  .pv-links { display: grid; gap: 8px; }
+  .pv-link {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border-radius: 12px; text-decoration: none;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+    color: var(--text); font-size: .86rem; font-weight: 600;
+  }
+  .pv-link-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .pv-link-tag { font-size: .7rem; color: var(--muted); font-family: var(--mono); }
+  .pv-music {
+    margin-top: 12px; display: flex; align-items: center; gap: 8px;
+    background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px; padding: 8px 10px; font-size: .78rem; text-align: left;
+  }
+  .pv-music-dot { width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center; background: var(--pv-accent, #6e9e82); color: #0e1411; font-weight: 700; flex-shrink: 0; }
+  .pv-meta { margin-top: 14px; font-size: .72rem; color: var(--muted); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(18px);
+    background: #1b2420; border: 1px solid var(--celadon); color: var(--text);
+    padding: 10px 16px; border-radius: 999px; font-size: .82rem; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: all .22s ease; z-index: 999;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .status-pill { font-size: .74rem; color: var(--muted); font-family: var(--mono); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">🍵</div>
+      <div>
+        <h1>Quán Trà Bio Studio</h1>
+        <p>Trang quản trị bio-link độc lập · xem trước trực tiếp</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn btn-ghost" id="btnLoad" type="button">Tải từ bot</button>
+      <button class="btn btn-ghost" id="btnCopyCmd" type="button">Copy lệnh t!bio</button>
+      <button class="btn btn-gold" id="btnSave" type="button">Lưu lên Bot</button>
+      <a class="btn btn-primary" id="btnOpenPublic" href="/u/ghoangloc" target="_blank" rel="noopener">Mở trang Bio</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- EDITOR -->
+    <div style="display:grid;gap:14px;">
+      <section class="card">
+        <div class="section-title">
+          <span>Thông tin cơ bản</span>
+          <span class="status-pill" id="connStatus">Sẵn sàng</span>
+        </div>
+        <div class="fields">
+          <div>
+            <label for="fSlug">Đường dẫn (/u/slug)</label>
+            <input type="text" id="fSlug" value="ghoangloc" placeholder="vd: ghoangloc" />
+          </div>
+          <div>
+            <label for="fName">Tên hiển thị</label>
+            <input type="text" id="fName" value="ghoangloc" placeholder="Tên hiện trên thẻ" />
+          </div>
+          <div>
+            <label for="fUsername">Username Discord</label>
+            <input type="text" id="fUsername" value="qnythx" placeholder="vd: qnythx" />
+          </div>
+          <div>
+            <label for="fFx">Hiệu ứng nền</label>
+            <select id="fFx">
+              <option value="none">Tắt</option>
+              <option value="particles">Hạt sáng vàng</option>
+              <option value="snow">Tuyết rơi</option>
+              <option value="rain">Mưa nhẹ</option>
+            </select>
+          </div>
+          <div class="full">
+            <label for="fDesc">Mô tả (chạy hiệu ứng typewriter)</label>
+            <textarea id="fDesc" placeholder="invisible.">invisible.</textarea>
+          </div>
+          <div class="full">
+            <label for="fAvatar">Link Avatar (để trống nếu muốn giữ mặc định)</label>
+            <input type="url" id="fAvatar" placeholder="https://..." />
+          </div>
+          <div class="full">
+            <label for="fBg">Link Hình nền / GIF</label>
+            <input type="url" id="fBg" placeholder="https://..." />
+          </div>
+          <div>
+            <label for="fMusicUrl">Link Nhạc nền (.mp3 / .m4a / .ogg)</label>
+            <input type="url" id="fMusicUrl" placeholder="https://..." />
+          </div>
+          <div>
+            <label for="fMusicTitle">Tên bài nhạc</label>
+            <input type="text" id="fMusicTitle" placeholder="vd: Lo-fi Trà Đêm" />
+          </div>
+          <div class="full">
+            <label>Màu nhấn</label>
+            <div class="swatches">
+              <button type="button" class="swatch" data-c="#e8eee9" style="background:#e8eee9" title="Trắng"></button>
+              <button type="button" class="swatch" data-c="#6e9e82" style="background:#6e9e82" title="Celadon"></button>
+              <button type="button" class="swatch" data-c="#c7a474" style="background:#c7a474" title="Gold"></button>
+              <button type="button" class="swatch" data-c="#6ea0d9" style="background:#6ea0d9" title="Blue"></button>
+              <button type="button" class="swatch" data-c="#d9899c" style="background:#d9899c" title="Rose"></button>
+              <button type="button" class="swatch" data-c="#76c7a8" style="background:#76c7a8" title="Mint"></button>
+              <input type="color" id="fColor" value="#e8eee9" />
+            </div>
+          </div>
+          <div class="full">
+            <div class="toggle-row">
+              <span>Màn hình <code>[ chạm để mở ]</code> (để tự phát nhạc nền)</span>
+              <button type="button" class="switch on" id="fEnter" aria-pressed="true"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <span>Links &amp; Mạng xã hội (tự gắn logo thương hiệu)</span>
+          <button type="button" class="btn btn-danger btn-sm" id="btnClearLinks">Xóa hết link</button>
+        </div>
+        <div class="links-editor" id="linksEditor"></div>
+        <div class="add-link-bar">
+          <input type="text" id="newLinkTitle" placeholder="Tên (vd: Spotify)" />
+          <input type="url" id="newLinkUrl" placeholder="https://..." />
+          <button type="button" class="btn btn-primary" id="btnAddLink">+ Thêm link</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- LIVE PREVIEW -->
+    <aside class="preview-wrap">
+      <div class="card">
+        <div class="section-title">
+          <span>Xem trước trực tiếp</span>
+          <span class="status-pill" id="pvUrl">/u/ghoangloc</span>
+        </div>
+        <div class="preview-stage" id="pvStage">
+          <div class="pv-card" id="pvCard">
+            <div class="pv-avt" id="pvAvt">🍵</div>
+            <div class="pv-name" id="pvName">ghoangloc</div>
+            <div class="pv-handle" id="pvHandle">@qnythx</div>
+            <div class="pv-desc" id="pvDesc">invisible.</div>
+            <div class="pv-soc" id="pvSoc"></div>
+            <div class="pv-links" id="pvLinks"></div>
+            <div class="pv-music" id="pvMusic" style="display:none;">
+              <div class="pv-music-dot">▶</div>
+              <div id="pvMusicTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Nhạc nền</div>
+            </div>
+            <div class="pv-meta" id="pvMeta">👁 0 lượt xem · /ghoangloc</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const BRANDS = {
+    discord: { label: "Discord", color: "#5865F2", svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3a13.2 13.2 0 0 0-.6 1.3 18.2 18.2 0 0 0-5.6 0A12.6 12.6 0 0 0 8.6 3a19.5 19.5 0 0 0-4.9 1.5C.6 9.1-.2 13.7.2 18.2A19.8 19.8 0 0 0 6.2 21.2a14 14 0 0 0 1.3-2.1 12.7 12.7 0 0 1-2-1c.2-.1.3-.3.5-.4a14 14 0 0 0 12 0c.2.1.3.3.5.4a12.7 12.7 0 0 1-2 1 14 14 0 0 0 1.3 2.1 19.7 19.7 0 0 0 6-3c.5-5.2-.8-9.7-3.5-13.8ZM8 15.4c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.1 1.1 2.1 2.4-.9 2.4-2.1 2.4Zm8 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.1 1.1 2.1 2.4-.9 2.4-2.1 2.4Z"/></svg>' },
+    tiktok: { label: "TikTok", color: "#ffffff", svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.5 7.2a4.8 4.8 0 0 1-3.4-1.4 4.8 4.8 0 0 1-1.4-3.3h-3.4v13a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.2a6.4 6.4 0 0 0-.9-.1A6.3 6.3 0 1 0 14.7 15.4V8.8a8.1 8.1 0 0 0 4.8 1.6V7.2Z"/></svg>' },
+    facebook: { label: "Facebook", color: "#1877F2", svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.4h-1.2c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12Z"/></svg>' },
+    spotify: { label: "Spotify", color: "#1DB954", svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.6 14.4a.75.75 0 0 1-1 .25c-2.8-1.7-6.3-2.1-10.5-1.1a.75.75 0 1 1-.3-1.46c4.5-1 8.4-.6 11.5 1.3a.75.75 0 0 1 .3 1Zm1.2-2.7a.9.9 0 0 1-1.25.3c-3.2-2-8-2.5-11.8-1.4a.9.9 0 0 1-.5-1.7c4.3-1.3 9.7-.7 13.3 1.5.4.3.55.85.25 1.3Zm.1-2.8c-3.8-2.3-10.1-2.5-13.7-1.4a1.05 1.05 0 1 1-.6-2c4.2-1.3 11.1-1 15.5 1.6a1.05 1.05 0 1 1-1.1 1.8Z"/></svg>' },
+    youtube: { label: "YouTube", color: "#FF0033", svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>' },
+    github: { label: "GitHub", color: "#e6edf3", svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>' },
+    instagram: { label: "Instagram", color: "#E4405F", svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></svg>' },
+    x: { label: "X", color: "#e6e6e6", svg: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.9-6.4L6.3 22H3.2l7.3-8.4L1 2h6.4l4.4 5.8L18.9 2Zm-1.1 18h1.7L6.3 3.9H4.5L17.8 20Z"/></svg>' },
+    link: { label: "Link", color: "#c7a474", svg: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>' }
+  };
+
+  const $ = (id) => document.getElementById(id);
+  let state = {
+    slug: "ghoangloc",
+    name: "ghoangloc",
+    username: "qnythx",
+    desc: "invisible.",
+    avatar: "",
+    bg: "",
+    color: "#e8eee9",
+    fx: "none",
+    enter: true,
+    music_url: "",
+    music_title: "",
+    views: 0,
+    links: [
+      { title: "Discord", url: "https://discord.gg/bF66fabeCU" },
+      { title: "TikTok", url: "https://www.tiktok.com/@qnythx_" },
+      { title: "Facebook", url: "https://www.facebook.com/qnythx" }
+    ]
+  };
+
+  function detectBrand(title, url) {
+    const k = (url + " " + title).toLowerCase();
+    if (k.includes("discord")) return BRANDS.discord;
+    if (k.includes("tiktok")) return BRANDS.tiktok;
+    if (k.includes("facebook") || k.includes("fb.com")) return BRANDS.facebook;
+    if (k.includes("spotify")) return BRANDS.spotify;
+    if (k.includes("youtube") || k.includes("youtu.be")) return BRANDS.youtube;
+    if (k.includes("github")) return BRANDS.github;
+    if (k.includes("instagram")) return BRANDS.instagram;
+    if (k.includes("x.com") || k.includes("twitter")) return BRANDS.x;
+    return BRANDS.link;
+  }
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+
+  function readInputs() {
+    state.slug = $("fSlug").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "") || "bio";
+    state.name = $("fName").value.trim() || state.slug;
+    state.username = $("fUsername").value.trim() || state.slug;
+    state.desc = $("fDesc").value;
+    state.avatar = $("fAvatar").value.trim();
+    state.bg = $("fBg").value.trim();
+    state.color = $("fColor").value;
+    state.fx = $("fFx").value;
+    state.music_url = $("fMusicUrl").value.trim();
+    state.music_title = $("fMusicTitle").value.trim();
+  }
+
+  function writeInputs() {
+    $("fSlug").value = state.slug || "ghoangloc";
+    $("fName").value = state.name || "";
+    $("fUsername").value = state.username || "";
+    $("fDesc").value = state.desc || "";
+    $("fAvatar").value = state.avatar || "";
+    $("fBg").value = state.bg || "";
+    $("fColor").value = state.color || "#6e9e82";
+    $("fFx").value = state.fx || "none";
+    $("fMusicUrl").value = state.music_url || "";
+    $("fMusicTitle").value = state.music_title || "";
+    $("fEnter").classList.toggle("on", !!state.enter);
+    $("fEnter").setAttribute("aria-pressed", String(!!state.enter));
+    document.querySelectorAll(".swatch").forEach((b) => {
+      b.classList.toggle("active", b.dataset.c.toLowerCase() === (state.color || "").toLowerCase());
+    });
+  }
+
+  function renderLinksEditor() {
+    const box = $("linksEditor");
+    if (!state.links.length) {
+      box.innerHTML = `<div style="font-size:.82rem;color:var(--muted);padding:6px 2px;">Chưa có link nào. Thêm bên dưới nhé.</div>`;
+      return;
+    }
+    box.innerHTML = state.links.map((lk, i) => {
+      const b = detectBrand(lk.title, lk.url);
+      return `
+        <div class="link-row" data-i="${i}">
+          <div class="brand-dot" style="color:${b.color}">${b.svg}</div>
+          <input type="text" class="title-in" value="${esc(lk.title)}" placeholder="Tên" />
+          <input type="url" class="url-in" value="${esc(lk.url)}" placeholder="https://..." />
+          <div class="row-acts">
+            <button type="button" class="btn btn-ghost btn-sm" data-act="up" title="Lên">↑</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-act="down" title="Xuống">↓</button>
+            <button type="button" class="btn btn-danger btn-sm" data-act="del" title="Xóa">✕</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    box.querySelectorAll(".link-row").forEach((row) => {
+      const i = Number(row.dataset.i);
+      row.querySelector(".title-in").addEventListener("input", (e) => {
+        state.links[i].title = e.target.value;
+        const b = detectBrand(state.links[i].title, state.links[i].url);
+        row.querySelector(".brand-dot").style.color = b.color;
+        row.querySelector(".brand-dot").innerHTML = b.svg;
+        renderPreview();
+      });
+      row.querySelector(".url-in").addEventListener("input", (e) => {
+        state.links[i].url = e.target.value;
+        const b = detectBrand(state.links[i].title, state.links[i].url);
+        row.querySelector(".brand-dot").style.color = b.color;
+        row.querySelector(".brand-dot").innerHTML = b.svg;
+        renderPreview();
+      });
+      row.querySelector('[data-act="up"]').addEventListener("click", () => {
+        if (i > 0) {
+          [state.links[i - 1], state.links[i]] = [state.links[i], state.links[i - 1]];
+          renderLinksEditor(); renderPreview();
+        }
+      });
+      row.querySelector('[data-act="down"]').addEventListener("click", () => {
+        if (i < state.links.length - 1) {
+          [state.links[i + 1], state.links[i]] = [state.links[i], state.links[i + 1]];
+          renderLinksEditor(); renderPreview();
+        }
+      });
+      row.querySelector('[data-act="del"]').addEventListener("click", () => {
+        state.links.splice(i, 1);
+        renderLinksEditor(); renderPreview();
+      });
+    });
+  }
+
+  function renderPreview() {
+    readInputs();
+    $("pvCard").style.setProperty("--pv-accent", state.color);
+    $("pvUrl").textContent = "/u/" + state.slug;
+    $("btnOpenPublic").href = "/u/" + state.slug;
+    $("pvName").textContent = state.name;
+    $("pvHandle").textContent = "@" + state.username;
+    $("pvDesc").textContent = state.desc || " ";
+    $("pvMeta").textContent = `👁 ${state.views || 0} lượt xem · /${state.slug}`;
+
+    const stage = $("pvStage");
+    if (state.bg) {
+      stage.style.backgroundImage = `linear-gradient(rgba(13,17,15,0.68), rgba(13,17,15,0.84)), url("${state.bg}")`;
+    } else {
+      stage.style.backgroundImage = "";
+    }
+
+    const avt = $("pvAvt");
+    if (state.avatar) {
+      avt.innerHTML = `<img src="${esc(state.avatar)}" alt="avatar" style="width:100%;height:100%;border-radius:999px;object-fit:cover;">`;
+    } else {
+      avt.textContent = "🍵";
+    }
+
+    $("pvSoc").innerHTML = state.links.map((lk) => {
+      const b = detectBrand(lk.title, lk.url);
+      return `<a href="${esc(lk.url)}" target="_blank" rel="noopener" style="color:${b.color}" title="${esc(lk.title)}">${b.svg}</a>`;
+    }).join("");
+
+    $("pvLinks").innerHTML = state.links.map((lk) => {
+      const b = detectBrand(lk.title, lk.url);
+      return `<a class="pv-link" href="${esc(lk.url)}" target="_blank" rel="noopener">
+        <span class="pv-link-l"><span style="color:${b.color};display:grid;">${b.svg}</span><span>${esc(lk.title)}</span></span>
+        <span class="pv-link-tag">${b.label}</span>
+      </a>`;
+    }).join("");
+
+    if (state.music_url) {
+      $("pvMusic").style.display = "flex";
+      $("pvMusicTitle").textContent = state.music_title || "Nhạc nền";
+    } else {
+      $("pvMusic").style.display = "none";
+    }
+  }
+
+  async function loadFromBot() {
+    readInputs();
+    if (!location.protocol.startsWith("http")) {
+      showToast("Đang ở chế độ xem trước cục bộ.");
+      return;
+    }
+    try {
+      $("connStatus").textContent = "Đang tải...";
+      const res = await fetch(`/api/bio/${encodeURIComponent(state.slug)}`);
+      if (!res.ok) {
+        $("connStatus").textContent = "Chưa có trên bot";
+        showToast(`Chưa có bio /u/${state.slug} trên bot.`);
+        return;
+      }
+      const data = await res.json();
+      state = { ...state, ...data, slug: state.slug, links: Array.isArray(data.links) ? data.links : [] };
+      writeInputs(); renderLinksEditor(); renderPreview();
+      $("connStatus").textContent = "Đã tải từ bot";
+      showToast(`Đã tải /u/${state.slug}`);
+    } catch (_) {
+      $("connStatus").textContent = "Chế độ cục bộ";
+      showToast("Không kết nối được API /api/bio.");
+    }
+  }
+
+  async function saveToBot() {
+    readInputs();
+    if (!location.protocol.startsWith("http")) {
+      showToast("Chế độ xem trước: hãy mở trên web bot để lưu trực tiếp.");
+      return;
+    }
+    try {
+      $("connStatus").textContent = "Đang lưu...";
+      const res = await fetch(`/api/bio/${encodeURIComponent(state.slug)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state)
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      $("connStatus").textContent = "Đã lưu!";
+      showToast(`Đã lưu /u/${state.slug} lên bot!`);
+    } catch (e) {
+      $("connStatus").textContent = "Lỗi lưu";
+      showToast("Chưa lưu được — kiểm tra route /api/bio trên bot.");
+    }
+  }
+
+  function copyCommands() {
+    readInputs();
+    const lines = [
+      "t!bio del",
+      `t!bio create ${state.slug}`,
+      `t!bio name ${state.name}`,
+      `t!bio desc ${state.desc || "invisible."}`,
+      `t!bio color ${state.color}`,
+      `t!bio fx ${state.fx}`,
+      `t!bio enter ${state.enter ? "on" : "off"}`,
+      ...(state.bg ? [`t!bio bg ${state.bg}`] : []),
+      ...(state.music_url ? [`t!bio music ${state.music_url} ${state.music_title || "Nhạc nền"}`] : []),
+      ...state.links.filter((l) => l.title && l.url).map((l) => `t!bio link add ${l.title} ${l.url}`)
+    ].join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(lines).then(() => showToast("Đã copy bộ lệnh t!bio!")).catch(() => legacyCopy(lines));
+    } else legacyCopy(lines);
+  }
+  function legacyCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+    showToast("Đã copy bộ lệnh t!bio!");
+  }
+
+  ["fSlug", "fName", "fUsername", "fDesc", "fAvatar", "fBg", "fColor", "fFx", "fMusicUrl", "fMusicTitle"].forEach((id) => {
+    $(id).addEventListener("input", renderPreview);
+    $(id).addEventListener("change", renderPreview);
+  });
+  document.querySelectorAll(".swatch").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("fColor").value = btn.dataset.c;
+      document.querySelectorAll(".swatch").forEach((b) => b.classList.toggle("active", b === btn));
+      renderPreview();
+    });
+  });
+  $("fEnter").addEventListener("click", () => {
+    state.enter = !state.enter;
+    $("fEnter").classList.toggle("on", state.enter);
+    $("fEnter").setAttribute("aria-pressed", String(state.enter));
+  });
+  $("btnAddLink").addEventListener("click", () => {
+    const title = $("newLinkTitle").value.trim();
+    const url = $("newLinkUrl").value.trim();
+    if (!title || !url) return showToast("Nhập đủ tên và link https:// nhé.");
+    state.links.push({ title, url });
+    $("newLinkTitle").value = "";
+    $("newLinkUrl").value = "";
+    renderLinksEditor(); renderPreview();
+  });
+  $("btnClearLinks").addEventListener("click", () => {
+    state.links = [];
+    renderLinksEditor(); renderPreview();
+    showToast("Đã xóa hết link.");
+  });
+  $("btnLoad").addEventListener("click", loadFromBot);
+  $("btnSave").addEventListener("click", saveToBot);
+  $("btnCopyCmd").addEventListener("click", copyCommands);
+
+  writeInputs();
+  renderLinksEditor();
+  renderPreview();
+})();
+</script>
+</body>
+</html>

@@ -171,6 +171,7 @@ class GHAutoBackupCog(commands.Cog, name="GHAutoBackup"):
         updated: list[str] = []
         unchanged = 0
         blocked_secret: list[str] = []
+        cleaned_json: list[str] = []
         skipped_rule = 0
         errors: list[str] = []
         scanned = 0
@@ -201,6 +202,16 @@ class GHAutoBackupCog(commands.Cog, name="GHAutoBackup"):
                                 remote_shas[node["path"]] = node["sha"]
                     elif r.status != 404:
                         errors.append(f"tree HTTP {r.status}")
+
+                cleaned_json = []
+                for rp, rsha in list(remote_shas.items()):
+                    if rp.lower().endswith(".json"):
+                        du = f"https://api.github.com/repos/{repo}/contents/{rp}"
+                        async with s.delete(du, json={"message": f"auto-clean: {rp}", "sha": rsha, "branch": branch}) as dr:
+                            if dr.status in (200, 204):
+                                cleaned_json.append(rp); remote_shas.pop(rp, None)
+                            else:
+                                errors.append(f"clean {rp} (HTTP {dr.status})")
 
                 # 2) Quét file local
                 for dirpath, dirnames, filenames in os.walk(root):
@@ -267,6 +278,8 @@ class GHAutoBackupCog(commands.Cog, name="GHAutoBackup"):
             f"Mới tạo ({len(created)}): {_fmt_list(created)}",
             f"Đã cập nhật ({len(updated)}): {_fmt_list(updated)}",
         ]
+        if cleaned_json:
+            lines.append(f"Đã xóa .json trên GitHub ({len(cleaned_json)}): {_fmt_list(cleaned_json, 8)}")
         if blocked_secret:
             lines.append(f"Bị chặn nghi chứa secret ({len(blocked_secret)}): {_fmt_list(blocked_secret, 8)}")
         if errors:

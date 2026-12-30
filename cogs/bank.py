@@ -72,6 +72,8 @@ class BankCog(commands.Cog, name="Bank"):
         return self.bot.get_cog("EconomyCog") or self.bot.get_cog("Economy") or self.bot.get_cog("economy")
 
     def _get_wallet(self, uid: int) -> int | None:
+        if isinstance(getattr(self.bot,'economy',None),dict):
+            return int(self.bot.economy.get(uid,self.bot.economy.get(str(uid),100)))
         eco = self._eco()
         if not eco:
             return None
@@ -93,6 +95,11 @@ class BankCog(commands.Cog, name="Bank"):
         return None
 
     def _change_wallet(self, uid: int, delta: int) -> bool:
+        if isinstance(getattr(self.bot,'economy',None),dict):
+            k = uid if uid in self.bot.economy else (str(uid) if str(uid) in self.bot.economy else uid)
+            nv = int(self.bot.economy.get(k,100)) + delta
+            if nv < 0: return False
+            self.bot.economy[k] = nv; self.bot.save_data(); return True
         eco = self._eco()
         if not eco:
             return False

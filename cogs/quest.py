@@ -62,6 +62,9 @@ class QuestCog(commands.Cog, name="Quest"):
         return u
 
     def _try_add_tc(self, uid: int, amount: int) -> bool:
+        if isinstance(getattr(self.bot,'economy',None),dict):
+            k = uid if uid in self.bot.economy else (str(uid) if str(uid) in self.bot.economy else uid)
+            self.bot.economy[k] = int(self.bot.economy.get(k,100)) + amount; self.bot.save_data(); return True
         eco = self.bot.get_cog("EconomyCog") or self.bot.get_cog("Economy") or self.bot.get_cog("economy")
         if not eco:
             return False

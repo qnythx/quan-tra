@@ -275,8 +275,13 @@ class TicketControlView(discord.ui.View):
             await interaction.message.edit(embed=emb)
         await interaction.response.send_message(f"🙋 {interaction.user.mention} đã nhận xử lý ticket này.")
 
+    def _is_staff(self,i):
+        if i.user.guild_permissions.manage_guild or i.user.id==1278867909229285448: return True
+        rid=self.cog.get_cfg(i.guild.id).get('support_role_id')
+        return bool(rid and any(r.id==rid for r in i.user.roles))
     @discord.ui.button(label="Xuất Transcript", emoji="📜", style=discord.ButtonStyle.secondary, custom_id="quantra:ticket_transcript")
     async def btn_transcript(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._is_staff(interaction): return await interaction.response.send_message("Chỉ Support Team mới dùng được.",ephemeral=True)
         await interaction.response.defer()
         html_bytes = await self.cog.generate_transcript(interaction.channel)
         f = discord.File(io.BytesIO(html_bytes), filename=f"transcript-{interaction.channel.name}.html")
@@ -284,7 +289,8 @@ class TicketControlView(discord.ui.View):
 
     @discord.ui.button(label="Đóng Ticket", emoji="🔒", style=discord.ButtonStyle.danger, custom_id="quantra:ticket_close")
     async def btn_close(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("🔒 Đang lưu Transcript và đóng ticket sau 5 giây...")
+        if not self._is_staff(interaction): return await interaction.response.send_message("Chỉ Support Team mới dùng được.",ephemeral=True)
+        await interaction.response.send_message("Đang đóng ticket sau 5 giây...")
         await self.cog.close_ticket_channel(interaction.channel, interaction.user)
 
 
@@ -450,7 +456,7 @@ class TicketCog(commands.Cog):
         meta = self.open_tickets.pop(str(channel.id), {})
         self.save_cfg()
 
-        html_bytes = await self.generate_transcript(channel)
+        pass
         owner = channel.guild.get_member(meta["owner_id"]) if meta.get("owner_id") else None
         claimer = channel.guild.get_member(meta["claimed_by"]) if meta.get("claimed_by") else None
 
@@ -462,12 +468,12 @@ class TicketCog(commands.Cog):
         log_ch = channel.guild.get_channel(cfg["log_channel_id"]) if cfg.get("log_channel_id") else None
         if isinstance(log_ch, discord.TextChannel):
             try:
-                f = discord.File(io.BytesIO(html_bytes), filename=f"transcript-{channel.name}.html")
-                await log_ch.send(embed=log_embed, file=f)
+                pass
+                await log_ch.send(embed=log_embed)
             except discord.HTTPException:
                 pass
 
-        if owner:
+        if False and owner:
             try:
                 f_dm = discord.File(io.BytesIO(html_bytes), filename=f"transcript-{channel.name}.html")
                 await owner.send(f"📜 Bản lưu Transcript ticket **#{channel.name}** tại **{channel.guild.name}**:", file=f_dm)

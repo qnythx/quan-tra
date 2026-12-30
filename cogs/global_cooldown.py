@@ -45,15 +45,5 @@ class GlobalCooldownCog(commands.Cog, name="GlobalCooldown"):
         self._last_used[key] = now
         return True
 
-    @commands.Cog.listener()
-    async def on_command_error(self, ctx: commands.Context, error: commands.CommandError):
-        if isinstance(error, commands.CommandOnCooldown):
-            ready = int(time.time() + error.retry_after)
-            try:
-                await ctx.reply(f"Chậm lại chút, thử lại <t:{ready}:R>.", mention_author=False)
-            except Exception:
-                pass
-
-
 async def setup(bot: commands.Bot):
     await bot.add_cog(GlobalCooldownCog(bot))

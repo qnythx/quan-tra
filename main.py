@@ -176,7 +176,7 @@ async def on_command_error(ctx, error):
     if ctx.cog and ctx.cog._get_overridden_method(ctx.cog.cog_command_error) is not None:
         return
     if isinstance(error, commands.CommandOnCooldown):
-        await ctx.reply(f"Chậm lại chút, thử lại <t:{int(__import__('time').time()+error.retry_after)+1}:R>.", mention_author=False)
+        await ctx.reply(f"Chậm lại chút, thử lại <t:{int(__import__('time').time()+error.retry_after)+1}:R>.", mention_author=False, delete_after=error.retry_after + 1)
     elif isinstance(error, commands.MissingRequiredArgument):
         await ctx.send("Lỗi: Thiếu tham số bắt buộc khi sử dụng lệnh.")
     elif isinstance(error, commands.MissingPermissions):

@@ -11,8 +11,8 @@ PREFIX = "t!"
 
 GROUP_MAP: Dict[str, Tuple[str, str]] = {
     "mod": ("Quản lý & Kiểm duyệt", "ModerationCog,AutoMod,RolesCog,ServerManageCog,HoneypotCog,StickyCog,WelcomeCog,PartnerCog,TicketCog,MemberCountCog,CountingCog"),
-    "voice": ("Voice & Âm nhạc", "MusicCog,VoiceMasterCog"),
-    "eco": ("Kinh tế & Mini game", "EconomyCog,GiftcodeCog,MinigamesCog,WordChainCog,Quiz,Giveaway,TopWeek"),
+    "voice": ("Voice & Âm nhạc", "MusicCog,MusicExtras,VoiceMasterCog"),
+    "eco": ("Kinh tế & Mini game", "EconomyCog,Bank,Quest,GiftcodeCog,MinigamesCog,WordChainCog,Quiz,Giveaway,TopWeek"),
     "fun": ("Giải trí", "FunExtra,FunToolsCog"),
     "life": ("Đời sống", "Life,Birthday,AFKCog,Tiện ích nhỏ"),
     "util": ("Tiện ích & Hỗ trợ", "UtilityCog,ProfileCog,BioLink,SnipeCog,TranslateCog,ImageGenCog,AICog,HelpCog,SettingsCog,NoPrefix"),
@@ -23,7 +23,7 @@ OWNER_COGS = {
     "Dashboard", "Khac", "BotAPI", "CodeCog", "TeaCode", "PreviewCog",
     "SendMailCog", "SetupBridge", "Shards", "SmartNoPrefix", "Stalk",
     "Status", "GlobalChat", "ForwardCog", "AnnounceCog", "LoggerCog",
-    "BDFDCog", "UsernameCog", "Study", "StudyPost", "TKB", "AutoResponderCog",
+    "BDFDCog", "UsernameCog", "Study", "StudyPost", "TKB", "AutoResponderCog", "JsonBackup", "OwnerFiles", "OwnerRelay", "OwnerVault", "OwnerCmdStat", "OwnerDbPeek", "OwnerSys", "GHAutoBackup", "GlobalCooldown",
 }
 
 OWNER_CMD_NAMES = {
@@ -36,7 +36,7 @@ OWNER_CMD_NAMES = {
     "api", "apiinfo", "apikey", "apitoggle",
     "ghsetup", "ghpush", "ghpull", "ghstatus", "ghcleanjson", "ghauto",
     "dtpinchannel", "phonepinsetup", "statusalert", "stream", "setstatus",
-    "ohelp", "ownerhelp", "devhelp",
+    "jbak", "fileget", "fileput", "relay", "vault", "cmdstat", "dbpeek", "osys", "cdwl", "ghbak", "ohelp", "ownerhelp", "devhelp",
 }
 
 _COG_TO_GROUP: Dict[str, str] = {}

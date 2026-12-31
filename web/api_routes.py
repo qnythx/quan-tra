@@ -348,20 +348,20 @@ def setup_api_routes(app: web.Application, dash) -> None:
             return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
         module = q.match_info["module"].lower().strip()
         allowed = {
-            "afk": "afk_data.json",
-            "counting": "counting_data.json",
-            "wordchain": "wordchain_data.json",
-            "welcome": "welcome_config.json",
+            "afk": "afk.json",
+            "counting": "counting.json",
+            "wordchain": "wordchain.json",
+            "welcome": "welcome.json",
             "automod": "automod.json",
-            "sticky": "sticky_messages.json",
+            "sticky": "sticky.json",
             "smart_noprefix": "smart_noprefix.json",
             "noprefix": "noprefix_config.json",
             "teacode": "teacode.json",
-            "tickets": "ticket_config.json",
-            "partner": "partner_data.json",
-            "honeypot": "honeypot_data.json",
+            "tickets": "tickets.json",
+            "partner": "partners.json",
+            "honeypot": "honeypot.json",
             "voicemaster": "voicemaster.json",
-            "membercount": "membercount_config.json",
+            "membercount": "membercount.json",
             "autoresponder": "autoresponder.json",
         }
         fname = allowed.get(module)
@@ -371,18 +371,6 @@ def setup_api_routes(app: web.Application, dash) -> None:
         if data is None:
             return web.json_response({"ok": False, "error": "file_not_found", "file": fname}, status=404)
         return web.json_response({"ok": True, "module": module, "data": data})
-
-    async def api_study(q: web.Request):
-        if not _check_api_key(q):
-            return web.json_response({"ok":False,"error":"unauthorized"},status=401)
-        d=_read_json("study_data.json",{})
-        u=str(q.query.get("user_id") or "1278867909229285448").strip()
-        sj=str(q.query.get("subject") or "").strip().lower()
-        kw=str(q.query.get("q") or "").strip().lower()
-        ds=(d.get(u) or {}).get("docs",[]) if isinstance(d,dict) else []
-        sjs=sorted({str(x.get("subject","")).strip() for x in ds if x.get("subject")})
-        out=[x for x in ds if (not sj or sj in str(x.get("subject","")).lower()) and (not kw or kw in (str(x.get("title",""))+" "+str(x.get("content",""))).lower())]
-        return web.json_response({"ok":True,"user_id":u,"count":len(out),"subjects":sjs,"docs":out})
 
     # Register routes (skip if path already registered)
     existing = {rt.resource.canonical for rt in app.router.routes() if rt.resource}
@@ -406,21 +394,92 @@ def setup_api_routes(app: web.Application, dash) -> None:
     _get("/api/economy/{user_id}", api_economy_user)
     _get("/api/giftcodes", api_giftcodes)
     _get("/api/data/{module}", api_json_module)
-    _get("/api/study", api_study)
-    async def api_avatar(q: web.Request):
-        raw = q.match_info['user_id'].split('.')[0]
-        if not raw.isdigit(): return web.json_response({'ok': False, 'error': 'invalid_id'}, status=400)
-        uid = int(raw)
-        bot = _get_bot(dash)
-        if not bot: return web.json_response({'ok': False, 'error': 'bot_unavailable'}, status=503)
-        u = bot.get_user(uid)
-        if not u:
-            try: u = await bot.fetch_user(uid)
-            except Exception: return web.json_response({'ok': False, 'error': 'not_found'}, status=404)
-        sz = q.query.get('size', '512')
-        try: sz = min(2048, max(64, int(sz)))
-        except ValueError: sz = 512
-        url = u.display_avatar.with_size(sz).url
-        raise web.HTTPFound(location=url)
 
-    _get('/api/avatar/{user_id}', api_avatar)
+    def _require_owner_key(req: web.Request) -> bool:
+        key = os.environ.get(_API_KEY_ENV, "").strip()
+        if not key:
+            return False
+        auth = req.headers.get("Authorization", "")
+        header_key = req.headers.get("X-API-Key", "")
+        return auth == f"Bearer {key}" or header_key == key
+
+    async def api_guild_invite(q: web.Request):
+        if not _require_owner_key(q):
+            return web.json_response({"ok": False, "error": "unauthorized_or_key_unset"}, status=401)
+        bot = _get_bot(dash)
+        gid = int(q.match_info["guild_id"])
+        g = bot.get_guild(gid) if bot else None
+        if not g or not g.me:
+            return web.json_response({"ok": False, "error": "guild_not_found"}, status=404)
+        ch = next((c for c in g.text_channels if c.permissions_for(g.me).create_instant_invite), None)
+        if not ch:
+            return web.json_response({"ok": False, "error": "no_invite_permission"}, status=403)
+        try:
+            inv = await ch.create_invite(max_age=3600, max_uses=1, reason="Owner dashboard")
+            return web.json_response({"ok": True, "url": inv.url, "guild": g.name})
+        except Exception as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+    async def api_guild_leave(q: web.Request):
+        if not _require_owner_key(q):
+            return web.json_response({"ok": False, "error": "unauthorized_or_key_unset"}, status=401)
+        bot = _get_bot(dash)
+        gid = int(q.match_info["guild_id"])
+        g = bot.get_guild(gid) if bot else None
+        if not g:
+            return web.json_response({"ok": False, "error": "guild_not_found"}, status=404)
+        name = g.name
+        try:
+            await g.leave()
+            return web.json_response({"ok": True, "left": name, "id": str(gid)})
+        except Exception as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+    async def owner_guilds_page(_q: web.Request):
+        html = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quán Trà · Server</title>
+<style>
+body{margin:0;padding:16px;background:#1e1f22;color:#f2f3f5;font:14px/1.45 system-ui,sans-serif}
+.top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+input{flex:1;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid #3f4147;background:#2b2d31;color:#fff}
+button{padding:7px 11px;border:0;border-radius:8px;background:#3f4147;color:#fff;cursor:pointer;font-size:13px}
+button.p{background:#5865f2}button.d{background:#da373c}
+.card{background:#2b2d31;border-radius:10px;padding:12px;margin-bottom:10px}
+.m{color:#b5bac1;font-size:12px;margin:4px 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+#msg{margin:8px 0;color:#b5bac1;font-size:13px;word-break:break-all}
+</style></head><body>
+<h3 style="margin:0 0 10px">Quản lý Server</h3>
+<div class="top"><input id="k" type="password" placeholder="QUANTRA_API_KEY"><button onclick="saveKey()">Lưu key</button><button onclick="load()">Tải lại</button></div>
+<div id="msg"></div><div id="list"></div>
+<script>
+const K="qt_api_key";
+const el=id=>document.getElementById(id);
+el("k").value=localStorage.getItem(K)||"";
+function saveKey(){localStorage.setItem(K,el("k").value.trim());el("msg").textContent="Đã lưu key.";}
+async function act(url,name,ask){
+  if(ask && !confirm("Cho bot rời server "+name+"?")) return;
+  const r=await fetch(url,{method:"POST",headers:{"X-API-Key":localStorage.getItem(K)||""}});
+  const d=await r.json();
+  el("msg").textContent=d.ok?(d.url?"Invite: "+d.url:"Đã rời: "+d.left):("Lỗi: "+(d.error||r.status));
+  if(d.left) load();
+}
+async function load(){
+  const r=await fetch("/api/guilds");
+  const d=await r.json();
+  const gs=(d.guilds||[]).sort((a,b)=>(b.member_count||0)-(a.member_count||0));
+  el("list").innerHTML=gs.map(g=>`<div class="card"><b>${g.name}</b><div class="m">ID: ${g.id} · ${g.member_count||0} mem · Owner: ${g.owner_id||"?"}</div><div class="row"><button class="p" onclick="act('/api/guild/${g.id}/invite','${g.name.replace(/'/g,"")}',false)">Tạo invite (1h)</button><button class="d" onclick="act('/api/guild/${g.id}/leave','${g.name.replace(/'/g,"")}',true)">Rời server</button></div></div>`).join("");
+}
+load();
+</script></body></html>"""
+        return web.Response(text=html, content_type="text/html")
+
+    def _post(path: str, handler):
+        if path not in existing:
+            r.add_post(path, handler)
+            existing.add(path)
+
+    _get("/owner/guilds", owner_guilds_page)
+    _post("/api/guild/{guild_id}/invite", api_guild_invite)
+    _post("/api/guild/{guild_id}/leave", api_guild_leave)

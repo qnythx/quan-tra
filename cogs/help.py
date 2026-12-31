@@ -23,7 +23,7 @@ OWNER_COGS = {
     "Dashboard", "Khac", "BotAPI", "CodeCog", "TeaCode", "PreviewCog",
     "SendMailCog", "SetupBridge", "Shards", "SmartNoPrefix", "Stalk",
     "Status", "GlobalChat", "ForwardCog", "AnnounceCog", "LoggerCog",
-    "BDFDCog", "UsernameCog", "Study", "StudyPost", "TKB", "AutoResponderCog", "JsonBackup", "OwnerFiles", "OwnerRelay", "OwnerVault", "OwnerCmdStat", "OwnerDbPeek", "OwnerSys", "OwnerGuilds", "OwnerDevPanel", "OwnerAudit", "OwnerMaint", "OwnerErrWatch", "GHAutoBackup", "GlobalCooldown",
+    "BDFDCog", "UsernameCog", "Study", "StudyPost", "TKB", "AutoResponderCog", "JsonBackup", "OwnerFiles", "OwnerRelay", "OwnerVault", "OwnerCmdStat", "OwnerDbPeek", "OwnerSys", "OwnerGuilds", "OwnerDevPanel", "OwnerAudit", "OwnerMaint", "OwnerErrWatch", "CdnDrop", "GHAutoBackup", "GlobalCooldown",
 }
 
 OWNER_CMD_NAMES = {
@@ -36,7 +36,7 @@ OWNER_CMD_NAMES = {
     "api", "apiinfo", "apikey", "apitoggle",
     "ghsetup", "ghpush", "ghpull", "ghstatus", "ghcleanjson", "ghauto",
     "dtpinchannel", "phonepinsetup", "statusalert", "stream", "setstatus",
-    "jbak", "fileget", "fileput", "relay", "vault", "cmdstat", "dbpeek", "osys", "oguilds", "devpanel", "oaudit", "maint", "errwatch", "ew", "cdwl", "ghbak", "ohelp", "ownerhelp", "devhelp",
+    "jbak", "fileget", "fileput", "relay", "vault", "cmdstat", "dbpeek", "osys", "oguilds", "devpanel", "oaudit", "maint", "errwatch", "ew", "cdndrop", "cdwl", "ghbak", "ohelp", "ownerhelp", "devhelp",
 }
 
 _COG_TO_GROUP: Dict[str, str] = {}

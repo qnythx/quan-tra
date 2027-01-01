@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bàn Phím Ảo Camera — Hand Tracking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #1e1f22;
+      --panel: #2b2d31;
+      --panel-2: #232428;
+      --line: #3b3d44;
+      --text: #f2f3f5;
+      --muted: #9ca3af;
+      --left: #22d3ee;
+      --left-dim: rgba(34, 211, 238, 0.18);
+      --right: #f59e0b;
+      --right-dim: rgba(245, 158, 11, 0.2);
+      --ok: #22c55e;
+      --danger: #ef4444;
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #6b7280;
+      flex-shrink: 0;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .brand-dot.live {
+      background: var(--ok);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.7);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .status-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .pill .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .pill.active-left {
+      color: var(--left);
+      border-color: rgba(34, 211, 238, 0.5);
+      background: var(--left-dim);
+    }
+
+    .pill.active-right {
+      color: var(--right);
+      border-color: rgba(245, 158, 11, 0.5);
+      background: var(--right-dim);
+    }
+
+    /* Main Workspace */
+    .workspace {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    /* Top Row: Keyboard + Note */
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 900px) {
+      .top-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Virtual Keyboard */
+    .kb-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      user-select: none;
+    }
+
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 5px;
+      width: 100%;
+    }
+
+    .vk-key {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      border-radius: 8px;
+      border: 1px solid #43464f;
+      background: #1e1f22;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    .vk-key:active {
+      transform: scale(0.94);
+    }
+
+    .vk-key.wide-space {
+      flex: 3.4;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .vk-key.wide-fn {
+      flex: 1.5;
+      font-size: 12px;
+      font-weight: 600;
+      background: #232428;
+    }
+
+    .vk-key.wide-clear {
+      flex: 1.1;
+      font-size: 12px;
+      font-weight: 600;
+      background: #232428;
+      color: #fca5a5;
+    }
+
+    .vk-key.hover-left {
+      border-color: var(--left);
+      background: rgba(34, 211, 238, 0.22);
+      color: #ecfeff;
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.45), 0 0 14px rgba(34, 211, 238, 0.25);
+    }
+
+    .vk-key.hover-right {
+      border-color: var(--right);
+      background: rgba(245, 158, 11, 0.24);
+      color: #fffbeb;
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.5), 0 0 14px rgba(245, 158, 11, 0.25);
+    }
+
+    .vk-key.pressed {
+      transform: scale(0.92);
+      background: #f2f3f5 !important;
+      color: #1e1f22 !important;
+      border-color: #f2f3f5 !important;
+    }
+
+    .vk-key .dwell-bar {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 3px;
+      width: 0%;
+      background: currentColor;
+      pointer-events: none;
+      transition: width 0.05s linear;
+    }
+
+    .kb-legend {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+
+    .legend-tags {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .legend-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    /* Note Card */
+    .note-box {
+      flex: 1;
+      width: 100%;
+      min-height: 116px;
+      resize: vertical;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14.5px;
+      line-height: 1.5;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .note-box:focus {
+      border-color: #6b7280;
+    }
+
+    .note-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons & Controls */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #1e1f22;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+
+    .btn:hover {
+      background: #313338;
+      border-color: #52555e;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn.primary {
+      background: #f2f3f5;
+      color: #1e1f22;
+      border-color: #f2f3f5;
+      font-weight: 600;
+    }
+
+    .btn.primary:hover {
+      background: #ffffff;
+    }
+
+    .btn.danger {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .btn.danger:hover {
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    .btn.active-toggle {
+      border-color: var(--left);
+      color: var(--left);
+      background: var(--left-dim);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Controls Bar */
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-label {
+      font-size: 12px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 2px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .seg button.active {
+      background: #3b3d44;
+      color: var(--text);
+    }
+
+    input[type="range"] {
+      accent-color: var(--left);
+      width: 96px;
+      cursor: pointer;
+    }
+
+    /* Camera Stage */
+    .cam-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 460px;
+      background: #141517;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @media (max-width: 640px) {
+      .stage {
+        aspect-ratio: 4 / 3;
+      }
+      .vk-key {
+        height: 40px;
+        font-size: 13px;
+        border-radius: 6px;
+      }
+      .kb-row {
+        gap: 3.5px;
+      }
+      .kb-wrap {
+        gap: 4px;
+      }
+    }
+
+    #camVideo {
+      display: none;
+    }
+
+    #overlayCanvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .stage-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 18px;
+      text-align: center;
+      background: rgba(20, 21, 23, 0.92);
+      z-index: 2;
+    }
+
+    .stage-empty.hidden {
+      display: none;
+    }
+
+    .stage-empty p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 440px;
+      line-height: 1.5;
+    }
+
+    .stage-hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .err-banner {
+      display: none;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+      font-size: 12.5px;
+    }
+
+    .err-banner.show {
+      display: block;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #111214;
+      border: 1px solid #3f424a;
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 50;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span id="statusDot" class="brand-dot"></span>
+      <span class="brand-title">Bàn phím ảo Camera</span>
+    </div>
+    <div class="status-pills">
+      <span id="pillCam" class="pill">Camera: Tắt</span>
+      <span id="pillLeft" class="pill"><span class="swatch" style="background: var(--left)"></span>Trái: –</span>
+      <span id="pillRight" class="pill"><span class="swatch" style="background: var(--right)"></span>Phải: –</span>
+      <span id="pillFps" class="pill">0 FPS</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Top Grid: Keyboard + Note -->
+    <section class="top-grid">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-label">Bàn phím QWERTY ảo</span>
+          <span id="hoverReadout" class="card-meta">Đưa ngón trỏ lên phím hoặc bấm trực tiếp</span>
+        </div>
+        <div id="kbContainer" class="kb-wrap" aria-label="Bàn phím ảo"></div>
+        <div class="kb-legend">
+          <div class="legend-tags">
+            <span class="legend-tag"><span class="legend-dot" style="background: var(--left)"></span>Tay trái</span>
+            <span class="legend-tag"><span class="legend-dot" style="background: var(--right)"></span>Tay phải</span>
+          </div>
+          <span id="modeHint">Đang dùng: Chụm ngón (Pinch)</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-label">Ghi chú</span>
+          <span id="charCount" class="card-meta">0 ký tự · 0 từ</span>
+        </div>
+        <textarea id="noteInput" class="note-box" placeholder="Chữ gõ bằng tay (hoặc bấm trực tiếp) sẽ hiện ở đây..."></textarea>
+        <div class="note-actions">
+          <button id="btnCopy" class="btn primary" type="button">Copy nhanh</button>
+          <button id="btnSpaceNote" class="btn" type="button">Space</button>
+          <button id="btnBackNote" class="btn" type="button">Backspace</button>
+          <button id="btnClearNote" class="btn danger" type="button">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls Bar -->
+    <section class="controls-bar">
+      <div class="ctrl-group">
+        <button id="btnToggleCam" class="btn primary" type="button">Bật camera</button>
+        <button id="btnSwitchCam" class="btn" type="button">Đổi cam (Trước)</button>
+        <button id="btnMirror" class="btn active-toggle" type="button">Lật gương: Bật</button>
+        <button id="btnSound" class="btn active-toggle" type="button">Âm thanh: Bật</button>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="seg" role="group" aria-label="Cách gõ">
+          <button id="modePinch" class="active" type="button">Chụm ngón</button>
+          <button id="modeDwell" type="button">Giữ trên phím</button>
+        </div>
+        <label class="ctrl-label" for="sensSlider">
+          <span id="sensTitle">Độ nhạy</span>
+          <input id="sensSlider" type="range" min="1" max="10" value="5" />
+          <span id="sensVal" style="width: 18px; text-align: right;">5</span>
+        </label>
+        <button id="btnCaps" class="btn" type="button">Aa: thường</button>
+      </div>
+    </section>
+
+    <div id="errBanner" class="err-banner"></div>
+
+    <!-- Camera Stage -->
+    <section class="cam-card">
+      <div class="stage">
+        <video id="camVideo" playsinline autoplay muted></video>
+        <canvas id="overlayCanvas"></canvas>
+        <div id="stageEmpty" class="stage-empty">
+          <p id="stageMsg">Bấm <strong>Bật camera</strong> để bắt khung xương hai bàn tay. Đặt tay trước camera (mặt bàn hoặc trên không), dùng <strong>ngón trỏ</strong> để chỉ phím.</p>
+          <button id="btnStartInline" class="btn primary" type="button">Mở camera ngay</button>
+        </div>
+      </div>
+      <div class="stage-hint">
+        <span>Khung viền nét đứt trong camera là vùng điều khiển map 1:1 lên toàn bộ bàn phím ảo.</span>
+        <span id="modelState">Model: chờ bật camera</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.min.js" crossorigin="anonymous"></script>
+  <script>
+    (function () {
+      const STORAGE_KEY = "qt_air_kb_note_v1";
+      const MP_BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/";
+
+      // MediaPipe 21-landmark hand connections
+      const HAND_CONNECTIONS = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12],
+        [9,13],[13,14],[14,15],[15,16],
+        [13,17],[17,18],[18,19],[19,20],
+        [0,17]
+      ];
+
+      // Active control region inside the normalized camera frame
+      const ACTIVE_ZONE = { x0: 0.08, x1: 0.92, y0: 0.14, y1: 0.86 };
+
+      const KB_ROWS = [
+        ["Q","W","E","R","T","Y","U","I","O","P"],
+        ["A","S","D","F","G","H","J","K","L"],
+        ["Z","X","C","V","B","N","M"],
+        [
+          { id: "BACKSPACE", label: "⌫ Backspace", cls: "wide-fn" },
+          { id: "SPACE", label: "Phím cách (Space)", cls: "wide-space" },
+          { id: "ENTER", label: "↵ Xuống dòng", cls: "wide-fn" },
+          { id: "CLEAR", label: "Clear", cls: "wide-clear" }
+        ]
+      ];
+
+      // State
+      const state = {
+        running: false,
+        facingMode: "user", // user | environment
+        mirror: true,
+        sound: true,
+        mode: "pinch", // pinch | dwell
+        sens: 5, // 1..10
+        caps: false,
+        stream: null,
+        handsModel: null,
+        modelReady: false,
+        busy: false,
+        rafId: null,
+        fpsCount: 0,
+        fpsTimer: performance.now(),
+        audioCtx: null,
+        // Per-hand tracking state
+        handStates: {
+          Left: { hoverKey: null, pinchDown: false, dwellStart: 0, lastFire: 0, smoothX: null, smoothY: null },
+          Right: { hoverKey: null, pinchDown: false, dwellStart: 0, lastFire: 0, smoothX: null, smoothY: null }
+        },
+        keyEls: new Map(),
+        keyNormRects: [], // cached layout relative to keyboard container
+        lastLeftSeen: 0,
+        lastRightSeen: 0,
+        toastTimer: null
+      };
+
+      // DOM
+      const el = {
+        statusDot: document.getElementById("statusDot"),
+        pillCam: document.getElementById("pillCam"),
+        pillLeft: document.getElementById("pillLeft"),
+        pillRight: document.getElementById("pillRight"),
+        pillFps: document.getElementById("pillFps"),
+        hoverReadout: document.getElementById("hoverReadout"),
+        kbContainer: document.getElementById("kbContainer"),
+        modeHint: document.getElementById("modeHint"),
+        noteInput: document.getElementById("noteInput"),
+        charCount: document.getElementById("charCount"),
+        btnCopy: document.getElementById("btnCopy"),
+        btnSpaceNote: document.getElementById("btnSpaceNote"),
+        btnBackNote: document.getElementById("btnBackNote"),
+        btnClearNote: document.getElementById("btnClearNote"),
+        btnToggleCam: document.getElementById("btnToggleCam"),
+        btnSwitchCam: document.getElementById("btnSwitchCam"),
+        btnMirror: document.getElementById("btnMirror"),
+        btnSound: document.getElementById("btnSound"),
+        modePinch: document.getElementById("modePinch"),
+        modeDwell: document.getElementById("modeDwell"),
+        sensSlider: document.getElementById("sensSlider"),
+        sensTitle: document.getElementById("sensTitle"),
+        sensVal: document.getElementById("sensVal"),
+        btnCaps: document.getElementById("btnCaps"),
+        errBanner: document.getElementById("errBanner"),
+        video: document.getElementById("camVideo"),
+        canvas: document.getElementById("overlayCanvas"),
+        stageEmpty: document.getElementById("stageEmpty"),
+        stageMsg: document.getElementById("stageMsg"),
+        btnStartInline: document.getElementById("btnStartInline"),
+        modelState: document.getElementById("modelState"),
+        toast: document.getElementById("toast")
+      };
+      const ctx = el.canvas.getContext("2d");
+
+      // Utilities
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.add("show");
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => el.toast.classList.remove("show"), 1800);
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          el.errBanner.classList.remove("show");
+          el.errBanner.textContent = "";
+          return;
+        }
+        el.errBanner.textContent = msg;
+        el.errBanner.classList.add("show");
+      }
+
+      function beep(freq, dur) {
+        if (!state.sound) return;
+        try {
+          if (!state.audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            state.audioCtx = new AC();
+          }
+          if (state.audioCtx.state === "suspended") {
+            state.audioCtx.resume().catch(() => {});
+          }
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq || 560;
+          gain.gain.setValueAtTime(0.06, state.audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + (dur || 0.055));
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start();
+          osc.stop(state.audioCtx.currentTime + (dur || 0.055));
+        } catch (_) {}
+      }
+
+      function loadNote() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) el.noteInput.value = saved;
+        } catch (_) {}
+        updateCounts();
+      }
+
+      function saveNote() {
+        try {
+          localStorage.setItem(STORAGE_KEY, el.noteInput.value);
+        } catch (_) {}
+      }
+
+      function updateCounts() {
+        const txt = el.noteInput.value;
+        const chars = txt.length;
+        const words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+        el.charCount.textContent = `${chars} ký tự · ${words} từ`;
+      }
+
+      function applyKey(keyId) {
+        const box = el.noteInput;
+        if (keyId === "SPACE") {
+          box.value += " ";
+          beep(420, 0.045);
+        } else if (keyId === "BACKSPACE") {
+          box.value = box.value.slice(0, -1);
+          beep(280, 0.05);
+        } else if (keyId === "ENTER") {
+          box.value += "\n";
+          beep(480, 0.055);
+        } else if (keyId === "CLEAR") {
+          box.value = "";
+          showToast("Đã xoá ghi chú");
+          beep(220, 0.08);
+        } else {
+          const ch = state.caps ? keyId.toUpperCase() : keyId.toLowerCase();
+          box.value += ch;
+          beep(620, 0.04);
+        }
+        box.scrollTop = box.scrollHeight;
+        saveNote();
+        updateCounts();
+
+        const kEl = state.keyEls.get(keyId);
+        if (kEl) {
+          kEl.classList.add("pressed");
+          setTimeout(() => kEl.classList.remove("pressed"), 110);
+        }
+      }
+
+      function renderKeyboard() {
+        el.kbContainer.innerHTML = "";
+        state.keyEls.clear();
+
+        KB_ROWS.forEach((row) => {
+          const rowEl = document.createElement("div");
+          rowEl.className = "kb-row";
+          row.forEach((item) => {
+            const isObj = typeof item === "object";
+            const id = isObj ? item.id : item;
+            const label = isObj ? item.label : (state.caps ? item.toUpperCase() : item.toLowerCase());
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "vk-key" + (isObj && item.cls ? " " + item.cls : "");
+            btn.dataset.key = id;
+            btn.innerHTML = `<span>${label}</span><span class="dwell-bar"></span>`;
+            btn.addEventListener("click", () => applyKey(id));
+            rowEl.appendChild(btn);
+            state.keyEls.set(id, btn);
+          });
+          el.kbContainer.appendChild(rowEl);
+        });
+
+        requestAnimationFrame(cacheKeyRects);
+      }
+
+      function cacheKeyRects() {
+        const kbRect = el.kbContainer.getBoundingClientRect();
+        if (!kbRect.width || !kbRect.height) return;
+        state.keyNormRects = [];
+        state.keyEls.forEach((kEl, id) => {
+          const r = kEl.getBoundingClientRect();
+          state.keyNormRects.push({
+            id,
+            el: kEl,
+            x0: (r.left - kbRect.left) / kbRect.width,
+            x1: (r.right - kbRect.left) / kbRect.width,
+            y0: (r.top - kbRect.top) / kbRect.height,
+            y1: (r.bottom - kbRect.top) / kbRect.height
+          });
+        });
+      }
+
+      function findKeyAt(nx, ny) {
+        for (let i = 0; i < state.keyNormRects.length; i++) {
+          const kr = state.keyNormRects[i];
+          if (nx >= kr.x0 && nx <= kr.x1 && ny >= kr.y0 && ny <= kr.y1) {
+            return kr.id;
+          }
+        }
+        return null;
+      }
+
+      function clearKeyHighlights() {
+        state.keyEls.forEach((kEl) => {
+          kEl.classList.remove("hover-left", "hover-right");
+          const bar = kEl.querySelector(".dwell-bar");
+          if (bar) bar.style.width = "0%";
+        });
+      }
+
+      function copyNote() {
+        const text = el.noteInput.value;
+        if (!text) {
+          showToast("Chưa có chữ để copy");
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast("Đã copy vào clipboard"),
+            () => fallbackCopy(text)
+          );
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          showToast("Đã copy vào clipboard");
+        } catch (_) {
+          showToast("Không copy được, hãy chọn tay");
+        }
+      }
+
+      function mapToActiveZone(camX, camY) {
+        const nx = (camX - ACTIVE_ZONE.x0) / (ACTIVE_ZONE.x1 - ACTIVE_ZONE.x0);
+        const ny = (camY - ACTIVE_ZONE.y0) / (ACTIVE_ZONE.y1 - ACTIVE_ZONE.y0);
+        return {
+          x: Math.max(0, Math.min(1, nx)),
+          y: Math.max(0, Math.min(1, ny)),
+          inside: nx >= -0.02 && nx <= 1.02 && ny >= -0.02 && ny <= 1.02
+        };
+      }
+
+      function getPinchThreshold() {
+        // Sensitivity 1 (strict pinch ~0.028) -> 10 (easy pinch ~0.078)
+        return 0.025 + state.sens * 0.0053;
+      }
+
+      function getDwellMs() {
+        // Sensitivity 1 (950ms slow) -> 10 (280ms fast)
+        return Math.round(1020 - state.sens * 74);
+      }
+
+      // Draw hand skeleton & tracking indicators on canvas
+      function drawHandSkeleton(landmarks, color, label, pinchRatio, isPinching) {
+        const w = el.canvas.width;
+        const h = el.canvas.height;
+
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        // Lines
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(2, w * 0.004);
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        for (let i = 0; i < HAND_CONNECTIONS.length; i++) {
+          const [a, b] = HAND_CONNECTIONS[i];
+          const p1 = landmarks[a];
+          const p2 = landmarks[b];
+          ctx.moveTo(p1.x * w, p1.y * h);
+          ctx.lineTo(p2.x * w, p2.y * h);
+        }
+        ctx.stroke();
+
+        // Joints
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < landmarks.length; i++) {
+          const p = landmarks[i];
+          const isTip = i === 4 || i === 8;
+          ctx.beginPath();
+          ctx.arc(p.x * w, p.y * h, isTip ? Math.max(6, w * 0.011) : Math.max(2.6, w * 0.0045), 0, Math.PI * 2);
+          ctx.fillStyle = isTip ? (isPinching ? "#ffffff" : color) : "#1e1f22";
+          ctx.fill();
+          ctx.lineWidth = isTip ? 2.5 : 1.5;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        }
+
+        // Line between thumb (4) and index (8)
+        const t = landmarks[4];
+        const idx = landmarks[8];
+        ctx.beginPath();
+        ctx.moveTo(t.x * w, t.y * h);
+        ctx.lineTo(idx.x * w, idx.y * h);
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = isPinching ? "#ffffff" : color;
+        ctx.lineWidth = isPinching ? 3 : 1.8;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Label near wrist
+        const wrist = landmarks[0];
+        ctx.font = `600 ${Math.max(12, Math.round(w * 0.019))}px Inter, sans-serif`;
+        const tag = label === "Left" ? "Tay trái" : "Tay phải";
+        ctx.fillStyle = "rgba(20, 21, 23, 0.78)";
+        const tw = ctx.measureText(tag).width + 12;
+        const tx = Math.max(6, Math.min(w - tw - 6, wrist.x * w - tw / 2));
+        const ty = Math.max(22, Math.min(h - 10, wrist.y * h + 24));
+        ctx.fillRect(tx, ty - 16, tw, 22);
+        ctx.fillStyle = color;
+        ctx.fillText(tag, tx + 6, ty - 1);
+
+        ctx.restore();
+      }
+
+      function drawActiveZoneGuide() {
+        const w = el.canvas.width;
+        const h = el.canvas.height;
+        const x = ACTIVE_ZONE.x0 * w;
+        const y = ACTIVE_ZONE.y0 * h;
+        const zw = (ACTIVE_ZONE.x1 - ACTIVE_ZONE.x0) * w;
+        const zh = (ACTIVE_ZONE.y1 - ACTIVE_ZONE.y0) * h;
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(242, 243, 245, 0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([7, 6]);
+        ctx.strokeRect(x, y, zw, zh);
+        ctx.setLineDash([]);
+
+        // Subtle divider hint for left/right zones
+        ctx.strokeStyle = "rgba(242, 243, 245, 0.1)";
+        ctx.beginPath();
+        ctx.moveTo(x + zw / 2, y);
+        ctx.lineTo(x + zw / 2, y + zh);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // MediaPipe callback
+      function onResults(results) {
+        if (!state.running) return;
+        const w = el.video.videoWidth || 640;
+        const h = el.video.videoHeight || 480;
+        if (el.canvas.width !== w || el.canvas.height !== h) {
+          el.canvas.width = w;
+          el.canvas.height = h;
+        }
+
+        // FPS counter
+        state.fpsCount += 1;
+        const now = performance.now();
+        if (now - state.fpsTimer >= 1000) {
+          el.pillFps.textContent = `${state.fpsCount} FPS`;
+          state.fpsCount = 0;
+          state.fpsTimer = now;
+        }
+
+        // Draw camera frame
+        ctx.save();
+        if (state.mirror) {
+          ctx.translate(w, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(el.video, 0, 0, w, h);
+        ctx.restore();
+
+        drawActiveZoneGuide();
+        clearKeyHighlights();
+
+        const multiLm = results.multiHandLandmarks || [];
+        const multiHd = results.multiHandedness || [];
+        const hoverLabels = [];
+        let seenLeft = false;
+        let seenRight = false;
+
+        for (let i = 0; i < multiLm.length; i++) {
+          const rawLm = multiLm[i];
+          const rawLabel = (multiHd[i] && multiHd[i].label) ? multiHd[i].label : "Right";
+
+          // Adjust coordinates for mirroring
+          const lm = state.mirror
+            ? rawLm.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z }))
+            : rawLm;
+
+          // MediaPipe handedness assumes mirrored selfie input:
+          // when we mirror display, flip Left/Right so it matches user's real left/right hand.
+          const handLabel = state.mirror
+            ? (rawLabel === "Left" ? "Right" : "Left")
+            : rawLabel;
+
+          const color = handLabel === "Left" ? "#22d3ee" : "#f59e0b";
+          if (handLabel === "Left") { seenLeft = true; state.lastLeftSeen = now; }
+          else { seenRight = true; state.lastRightSeen = now; }
+
+          const hs = state.handStates[handLabel];
+          const idxTip = lm[8];
+          const thmTip = lm[4];
+
+          // Exponential smoothing for steadier cursor
+          if (hs.smoothX === null) {
+            hs.smoothX = idxTip.x;
+            hs.smoothY = idxTip.y;
+          } else {
+            hs.smoothX = hs.smoothX * 0.45 + idxTip.x * 0.55;
+            hs.smoothY = hs.smoothY * 0.45 + idxTip.y * 0.55;
+          }
+
+          // Pinch distance in normalized space (aspect-corrected roughly)
+          const dx = idxTip.x - thmTip.x;
+          const dy = (idxTip.y - thmTip.y) * (h / w);
+          const pinchDist = Math.hypot(dx, dy);
+          const pinchThr = getPinchThreshold();
+          const isPinching = pinchDist < pinchThr;
+
+          drawHandSkeleton(lm, color, handLabel, pinchDist, isPinching);
+
+          // Map smoothed index tip to virtual keyboard
+          const mapped = mapToActiveZone(hs.smoothX, hs.smoothY);
+          const hitKey = mapped.inside ? findKeyAt(mapped.x, mapped.y) : null;
+
+          if (hitKey) {
+            const kEl = state.keyEls.get(hitKey);
+            if (kEl) {
+              kEl.classList.add(handLabel === "Left" ? "hover-left" : "hover-right");
+              hoverLabels.push(`${handLabel === "Left" ? "Trái" : "Phải"}: ${hitKey}`);
+
+              if (state.mode === "pinch") {
+                if (isPinching && !hs.pinchDown && now - hs.lastFire > 220) {
+                  applyKey(hitKey);
+                  hs.lastFire = now;
+                  hs.pinchDown = true;
+                } else if (!isPinching && pinchDist > pinchThr * 1.25) {
+                  hs.pinchDown = false;
+                }
+              } else {
+                // Dwell mode
+                if (hs.hoverKey !== hitKey) {
+                  hs.hoverKey = hitKey;
+                  hs.dwellStart = now;
+                } else {
+                  const elapsed = now - hs.dwellStart;
+                  const dwellTarget = getDwellMs();
+                  const pct = Math.min(100, (elapsed / dwellTarget) * 100);
+                  const bar = kEl.querySelector(".dwell-bar");
+                  if (bar) bar.style.width = `${pct}%`;
+
+                  if (elapsed >= dwellTarget && now - hs.lastFire > 260) {
+                    applyKey(hitKey);
+                    hs.lastFire = now;
+                    hs.dwellStart = now + 220; // brief pause before repeat
+                  }
+                }
+              }
+            }
+          } else {
+            hs.hoverKey = null;
+            hs.dwellStart = 0;
+            if (!isPinching) hs.pinchDown = false;
+          }
+        }
+
+        // Update pills
+        el.pillLeft.classList.toggle("active-left", seenLeft);
+        el.pillLeft.innerHTML = `<span class="swatch" style="background: var(--left)"></span>Trái: ${seenLeft ? "có" : "–"}`;
+        el.pillRight.classList.toggle("active-right", seenRight);
+        el.pillRight.innerHTML = `<span class="swatch" style="background: var(--right)"></span>Phải: ${seenRight ? "có" : "–"}`;
+
+        el.hoverReadout.textContent = hoverLabels.length
+          ? hoverLabels.join("  ·  ")
+          : (multiLm.length ? "Di chuyển ngón trỏ vào khung nét đứt" : "Đưa tay vào trước camera...");
+      }
+
+      function initMediaPipe() {
+        if (state.handsModel) return true;
+        if (typeof window.Hands === "undefined") {
+          showError("Không tải được thư viện MediaPipe Hands từ CDN. Kiểm tra mạng rồi thử tải lại trang (bạn vẫn bấm trực tiếp lên bàn phím ảo được).");
+          el.modelState.textContent = "Model: lỗi tải CDN";
+          return false;
+        }
+        el.modelState.textContent = "Model: đang khởi tạo...";
+        state.handsModel = new window.Hands({
+          locateFile: (file) => MP_BASE + file
+        });
+        state.handsModel.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.55
+        });
+        state.handsModel.onResults(onResults);
+        state.modelReady = true;
+        el.modelState.textContent = "Model: MediaPipe Hands sẵn sàng";
+        return true;
+      }
+
+      async function startCamera() {
+        showError("");
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showError("Trình duyệt này không hỗ trợ mở camera. Hãy mở bằng Chrome/Safari trên HTTPS hoặc dùng bàn phím ảo bằng chuột/cảm ứng.");
+          return;
+        }
+
+        if (!initMediaPipe()) return;
+
+        stopCamera(true);
+        el.btnToggleCam.disabled = true;
+        el.btnToggleCam.textContent = "Đang mở...";
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: state.facingMode,
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            },
+            audio: false
+          });
+          state.stream = stream;
+          el.video.srcObject = stream;
+          await el.video.play();
+
+          state.running = true;
+          el.stageEmpty.classList.add("hidden");
+          el.statusDot.classList.add("live");
+          el.pillCam.textContent = `Camera: ${state.facingMode === "user" ? "Trước" : "Sau"}`;
+          el.btnToggleCam.textContent = "Tắt camera";
+          el.btnToggleCam.disabled = false;
+          cacheKeyRects();
+          pumpFrame();
+        } catch (err) {
+          el.btnToggleCam.textContent = "Bật camera";
+          el.btnToggleCam.disabled = false;
+          el.stageEmpty.classList.remove("hidden");
+          el.statusDot.classList.remove("live");
+          el.pillCam.textContent = "Camera: Lỗi";
+          const msg = err && err.name === "NotAllowedError"
+            ? "Bạn đã chặn quyền camera. Hãy cấp quyền camera cho trang rồi bấm Bật camera lại."
+            : "Không mở được camera (thiết bị không có camera hoặc đang bị app khác dùng).";
+          showError(msg);
+          el.stageMsg.textContent = msg;
+        }
+      }
+
+      function stopCamera(silent) {
+        state.running = false;
+        if (state.rafId) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = null;
+        }
+        el.video.srcObject = null;
+        state.handStates.Left.smoothX = null;
+        state.handStates.Right.smoothX = null;
+        clearKeyHighlights();
+        if (!silent) {
+          el.statusDot.classList.remove("live");
+          el.pillCam.textContent = "Camera: Tắt";
+          el.pillFps.textContent = "0 FPS";
+          el.btnToggleCam.textContent = "Bật camera";
+          el.stageEmpty.classList.remove("hidden");
+          el.hoverReadout.textContent = "Đưa ngón trỏ lên phím hoặc bấm trực tiếp";
+          el.pillLeft.classList.remove("active-left");
+          el.pillRight.classList.remove("active-right");
+          el.pillLeft.innerHTML = `<span class="swatch" style="background: var(--left)"></span>Trái: –`;
+          el.pillRight.innerHTML = `<span class="swatch" style="background: var(--right)"></span>Phải: –`;
+          ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+        }
+      }
+
+      async function pumpFrame() {
+        if (!state.running) return;
+        if (el.video.readyState >= 2 && state.handsModel && !state.busy) {
+          state.busy = true;
+          try {
+            await state.handsModel.send({ image: el.video });
+          } catch (_) {
+            // Skip frame errors gracefully
+          }
+          state.busy = false;
+        }
+        if (state.running) {
+          state.rafId = requestAnimationFrame(pumpFrame);
+        }
+      }
+
+      function updateModeUI() {
+        const isPinch = state.mode === "pinch";
+        el.modePinch.classList.toggle("active", isPinch);
+        el.modeDwell.classList.toggle("active", !isPinch);
+        el.modeHint.textContent = isPinch
+          ? "Đang dùng: Chụm ngón (Pinch)"
+          : `Đang dùng: Giữ trên phím (${getDwellMs()} ms)`;
+        el.sensTitle.textContent = isPinch ? "Độ nhạy chụm" : "Tốc độ giữ";
+      }
+
+      // Wire events
+      el.btnToggleCam.addEventListener("click", () => {
+        if (state.running) stopCamera(false);
+        else startCamera();
+      });
+      el.btnStartInline.addEventListener("click", () => startCamera());
+
+      el.btnSwitchCam.addEventListener("click", () => {
+        state.facingMode = state.facingMode === "user" ? "environment" : "user";
+        state.mirror = state.facingMode === "user";
+        el.btnSwitchCam.textContent = `Đổi cam (${state.facingMode === "user" ? "Trước" : "Sau"})`;
+        el.btnMirror.textContent = `Lật gương: ${state.mirror ? "Bật" : "Tắt"}`;
+        el.btnMirror.classList.toggle("active-toggle", state.mirror);
+        if (state.running) startCamera();
+      });
+
+      el.btnMirror.addEventListener("click", () => {
+        state.mirror = !state.mirror;
+        el.btnMirror.textContent = `Lật gương: ${state.mirror ? "Bật" : "Tắt"}`;
+        el.btnMirror.classList.toggle("active-toggle", state.mirror);
+      });
+
+      el.btnSound.addEventListener("click", () => {
+        state.sound = !state.sound;
+        el.btnSound.textContent = `Âm thanh: ${state.sound ? "Bật" : "Tắt"}`;
+        el.btnSound.classList.toggle("active-toggle", state.sound);
+        if (state.sound) beep(520, 0.04);
+      });
+
+      el.modePinch.addEventListener("click", () => {
+        state.mode = "pinch";
+        updateModeUI();
+      });
+      el.modeDwell.addEventListener("click", () => {
+        state.mode = "dwell";
+        updateModeUI();
+      });
+
+      el.sensSlider.addEventListener("input", () => {
+        state.sens = Number(el.sensSlider.value);
+        el.sensVal.textContent = String(state.sens);
+        updateModeUI();
+      });
+
+      el.btnCaps.addEventListener("click", () => {
+        state.caps = !state.caps;
+        el.btnCaps.textContent = state.caps ? "AA: HOA" : "Aa: thường";
+        el.btnCaps.classList.toggle("active-toggle", state.caps);
+        renderKeyboard();
+      });
+
+      el.noteInput.addEventListener("input", () => {
+        updateCounts();
+        saveNote();
+      });
+
+      el.btnCopy.addEventListener("click", copyNote);
+      el.btnSpaceNote.addEventListener("click", () => applyKey("SPACE"));
+      el.btnBackNote.addEventListener("click", () => applyKey("BACKSPACE"));
+      el.btnClearNote.addEventListener("click", () => applyKey("CLEAR"));
+
+      window.addEventListener("resize", () => {
+        clearTimeout(window.__kbResizeT);
+        window.__kbResizeT = setTimeout(cacheKeyRects, 80);
+      });
+
+      window.addEventListener("beforeunload", () => stopCamera(true));
+
+      // Init
+      renderKeyboard();
+      loadNote();
+      updateModeUI();
+    })();
+  </script>
+</body>
+</html>

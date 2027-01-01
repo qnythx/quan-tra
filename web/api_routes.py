@@ -700,7 +700,7 @@ ul.ins li{margin:4px 0}
 </style></head><body><div class="wrap">
 <div class="top">
   <div><b style="font-size:17px">Owner AI Control</b> <span id="lvl" class="badge">Chưa kết nối</span></div>
-  <div class="row" style="margin:0"><a class="btn" href="/owner/guilds">Quản lý Server</a><button onclick="load()">Làm mới</button></div>
+  <div class="row" style="margin:0"><a class="btn" href="/owner/music">Nhạc</a><a class="btn" href="/owner/3d">Sơ đồ 3D</a><a class="btn" href="/owner/guilds">Quản lý Server</a><button onclick="load()">Làm mới</button></div>
 </div>
 <div class="auth">
   <input id="k" type="password" placeholder="Nhập QUANTRA_API_KEY để mở khóa điều khiển">
@@ -774,4 +774,293 @@ setInterval(load,15000);
     _get("/owner/ai", owner_ai_dashboard)
     _get("/api/owner/health", api_owner_health)
     _post("/api/owner/action", api_owner_action)
+
+    _music_sleep_tasks = {}
+
+    async def api_music_control(q: web.Request):
+        if not _require_owner_key(q):
+            return web.json_response({"ok": False, "error": "unauthorized_or_key_unset"}, status=401)
+        bot = _get_bot(dash)
+        try:
+            gid = int(q.match_info["guild_id"])
+        except ValueError:
+            return web.json_response({"ok": False, "error": "invalid_guild_id"}, status=400)
+        cog = bot.get_cog("MusicCog") if bot else None
+        g = bot.get_guild(gid) if bot else None
+        if not g:
+            return web.json_response({"ok": False, "error": "guild_not_found"}, status=404)
+        players = getattr(cog, "players", {}) or {} if cog else {}
+        player = players.get(gid)
+        vc = getattr(player, "vc", None) if player else g.voice_client
+
+        try:
+            body = await q.json()
+        except Exception:
+            body = {}
+        act = str(body.get("action", "")).strip()
+
+        if act == "pause_resume":
+            if not vc:
+                return web.json_response({"ok": False, "error": "not_in_voice"}, status=400)
+            if vc.is_playing():
+                vc.pause()
+                return web.json_response({"ok": True, "action": act, "paused": True})
+            elif vc.is_paused():
+                vc.resume()
+                return web.json_response({"ok": True, "action": act, "paused": False})
+            return web.json_response({"ok": False, "error": "nothing_playing"}, status=400)
+
+        if act == "skip":
+            if not vc:
+                return web.json_response({"ok": False, "error": "not_in_voice"}, status=400)
+            vc.stop()
+            return web.json_response({"ok": True, "action": act})
+
+        if act == "stop":
+            if player and getattr(player, "queue", None) is not None:
+                try:
+                    player.queue.clear()
+                except Exception:
+                    pass
+            if vc:
+                try:
+                    vc.stop()
+                except Exception:
+                    pass
+                if body.get("leave", True):
+                    try:
+                        await vc.disconnect(force=True)
+                    except Exception:
+                        pass
+            return web.json_response({"ok": True, "action": act})
+
+        if act == "loop":
+            if not player:
+                return web.json_response({"ok": False, "error": "no_player"}, status=400)
+            cur_loop = getattr(player, "loop", False)
+            if isinstance(cur_loop, bool):
+                new_loop = not cur_loop
+            elif str(cur_loop).lower() in ("off", "none", ""):
+                new_loop = True
+            else:
+                new_loop = False
+            try:
+                player.loop = new_loop
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)}, status=500)
+            return web.json_response({"ok": True, "action": act, "loop": new_loop})
+
+        if act == "shuffle":
+            import random
+            if not player or not getattr(player, "queue", None):
+                return web.json_response({"ok": False, "error": "queue_empty"}, status=400)
+            try:
+                ql = list(player.queue)
+                random.shuffle(ql)
+                if hasattr(player.queue, "clear") and hasattr(player.queue, "extend"):
+                    player.queue.clear()
+                    player.queue.extend(ql)
+                else:
+                    player.queue = ql
+                return web.json_response({"ok": True, "action": act, "queue_size": len(ql)})
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+        if act == "volume":
+            try:
+                vol_pct = max(0, min(150, int(body.get("value", 50))))
+            except (TypeError, ValueError):
+                return web.json_response({"ok": False, "error": "invalid_volume"}, status=400)
+            vol_f = vol_pct / 100.0
+            if player is not None:
+                try:
+                    player.volume = vol_f
+                except Exception:
+                    pass
+            if vc and getattr(vc, "source", None) is not None and hasattr(vc.source, "volume"):
+                try:
+                    vc.source.volume = vol_f
+                except Exception:
+                    pass
+            return web.json_response({"ok": True, "action": act, "volume_pct": vol_pct})
+
+        if act == "sleep":
+            import asyncio
+            try:
+                mins = int(body.get("minutes", 0))
+            except (TypeError, ValueError):
+                mins = 0
+            old = _music_sleep_tasks.pop(gid, None)
+            if old and not old.done():
+                old.cancel()
+            if mins <= 0:
+                return web.json_response({"ok": True, "action": act, "minutes": 0, "msg": "Đã tắt hẹn giờ ngủ"})
+            mins = min(360, mins)
+            async def _sleep_leave():
+                await asyncio.sleep(mins * 60)
+                v = g.voice_client
+                if v:
+                    try:
+                        v.stop()
+                        await v.disconnect(force=True)
+                    except Exception:
+                        pass
+                _music_sleep_tasks.pop(gid, None)
+            _music_sleep_tasks[gid] = asyncio.create_task(_sleep_leave())
+            return web.json_response({"ok": True, "action": act, "minutes": mins, "msg": f"Tự tắt sau {mins} phút"})
+
+        return web.json_response({"ok": False, "error": "unknown_action"}, status=400)
+
+    async def owner_music_page(_q: web.Request):
+        html = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quán Trà · Điều khiển Nhạc</title>
+<style>
+:root{--bg:#1e1f22;--card:#2b2d31;--card2:#232428;--line:#3b3d44;--txt:#f2f3f5;--mut:#9ca3af;--blue:#5865f2;--red:#da373c;--green:#23a55a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;padding:16px;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,sans-serif}
+.wrap{max-width:560px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.nav a{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);text-decoration:none;font-size:12.5px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input[type=password]{flex:1;min-width:140px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:13.5px}
+button{border:1px solid var(--line);background:var(--card);color:var(--txt);padding:9px 13px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;transition:transform .08s,filter .12s}
+button:active{transform:scale(.95)}
+button:hover{filter:brightness(1.1)}
+button.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+button.green{background:var(--green);border-color:var(--green);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+.np{border-left:4px solid var(--blue);background:var(--card2);border-radius:8px;padding:12px 14px}
+.np-tag{font-size:12px;color:#b5bac1;font-weight:600}
+.np-title{font-size:16px;font-weight:700;margin:4px 0 8px;color:#93c5fd;word-break:break-word}
+.meta{display:flex;gap:18px;font-size:12.5px;color:#b5bac1;flex-wrap:wrap}
+.meta b{display:block;color:var(--txt);font-size:13px;margin-top:2px}
+.ctrl-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+.ctrl-grid button{padding:11px 4px;font-size:17px}
+.ctrl-row2{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.vol-wrap{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.vol-head{display:flex;justify-content:space-between;font-size:12.5px;color:#b5bac1;margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
+.presets{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.presets button{padding:5px 10px;font-size:12px;background:var(--card2)}
+.q-item{padding:7px 9px;border-radius:7px;background:var(--card2);border:1px solid var(--line);margin-top:6px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
+#msg{font-size:12.5px;color:#93c5fd;min-height:18px;margin-top:8px}
+</style></head><body><div class="wrap">
+<div class="top">
+  <b style="font-size:16px">Điều khiển Nhạc · Quán Trà</b>
+  <div class="nav row"><a href="/owner/ai">AI Panel</a><a href="/owner/guilds">Server</a></div>
+</div>
+
+<div class="row">
+  <select id="guildSel"><option value="">Đang tải server...</option></select>
+  <button onclick="loadGuilds()">Tải lại</button>
+</div>
+<div class="row" style="margin-top:8px">
+  <input id="apiKey" type="password" placeholder="QUANTRA_API_KEY">
+  <button class="blue" onclick="saveKey()">Lưu key</button>
+</div>
+
+<div class="card">
+  <div class="np">
+    <div class="np-tag" id="npStatus">Đang phát</div>
+    <div class="np-title" id="npTitle">Chưa chọn server hoặc không phát nhạc</div>
+    <div class="meta">
+      <div>Thời lượng<b id="npDur">--:--</b></div>
+      <div>Hàng đợi<b id="npQ">0 bài</b></div>
+      <div>Loop<b id="npLoop">Tắt</b></div>
+    </div>
+  </div>
+
+  <div class="ctrl-grid">
+    <button class="blue" onclick="ctrl('pause_resume')" title="Phát / Tạm dừng">⏯️</button>
+    <button class="blue" onclick="ctrl('skip')" title="Bỏ qua">⏭️</button>
+    <button id="btnLoop" onclick="ctrl('loop')" title="Lặp lại">🔁</button>
+    <button onclick="ctrl('shuffle')" title="Trộn bài">🔀</button>
+    <button class="red" onclick="ctrl('stop')" title="Dừng & rời phòng">⏹️</button>
+  </div>
+
+  <div class="ctrl-row2">
+    <button onclick="toggleQueue()">📜 Hàng đợi</button>
+    <button class="green" onclick="sleepTimer(30)">🌙 Ngủ 30p</button>
+    <button onclick="sleepTimer(60)">60p</button>
+    <button onclick="sleepTimer(0)">Huỷ hẹn</button>
+  </div>
+
+  <div class="vol-wrap">
+    <div class="vol-head"><span>Âm lượng</span><b id="volTxt">100%</b></div>
+    <input id="volRange" type="range" min="0" max="150" value="100" oninput="el('volTxt').textContent=this.value+'%'" onchange="setVol(this.value)">
+    <div class="presets">
+      <button onclick="setVol(15)">15% (ngủ)</button>
+      <button onclick="setVol(30)">30%</button>
+      <button onclick="setVol(50)">50%</button>
+      <button onclick="setVol(80)">80%</button>
+      <button onclick="setVol(100)">100%</button>
+    </div>
+  </div>
+  <div id="msg"></div>
+</div>
+
+<div id="qCard" class="card" style="display:none">
+  <div style="font-size:12.5px;font-weight:600;color:#b5bac1">Hàng đợi sắp phát</div>
+  <div id="qList" style="margin-top:6px;font-size:12.5px;color:#9ca3af">Trống.</div>
+</div>
+</div>
+<script>
+const K="qt_api_key";
+const el=id=>document.getElementById(id);
+el("apiKey").value=localStorage.getItem(K)||"";
+let lastVolDrag=0;
+function saveKey(){localStorage.setItem(K,el("apiKey").value.trim());el("msg").textContent="Đã lưu key.";}
+function fmtDur(s){if(!s||isNaN(s))return "--:--";s=Math.floor(s);const m=Math.floor(s/60),r=s%60;return m+":"+String(r).padStart(2,"0");}
+function toggleQueue(){const c=el("qCard");c.style.display=c.style.display==="none"?"block":"none";}
+async function loadGuilds(){
+  try{
+    const r=await fetch("/api/guilds");
+    const d=await r.json();
+    const gs=(d.guilds||[]).sort((a,b)=>(b.member_count||0)-(a.member_count||0));
+    el("guildSel").innerHTML=gs.map(g=>`<option value="${g.id}">${g.name} (${g.member_count||0} mem)</option>`).join("");
+    pollMusic();
+  }catch(e){el("msg").textContent="Không tải được danh sách server.";}
+}
+async function pollMusic(){
+  const gid=el("guildSel").value;
+  if(!gid)return;
+  try{
+    const r=await fetch("/api/music/"+gid);
+    const d=await r.json();
+    if(!d.ok){el("npStatus").textContent="Lỗi";return;}
+    el("npStatus").textContent=d.paused?"Tạm dừng":(d.playing?"Đang phát":"Không phát nhạc");
+    el("npTitle").textContent=(d.current&&d.current.title)?d.current.title:"Chưa có bài nào đang phát";
+    el("npDur").textContent=(d.current&&d.current.duration)?fmtDur(d.current.duration):"--:--";
+    el("npQ").textContent=(d.queue_size||0)+" bài";
+    const lp=d.loop;
+    el("npLoop").textContent=lp?(typeof lp==="boolean"?"Bật":String(lp)):"Tắt";
+    el("btnLoop").classList.toggle("blue",!!lp && String(lp).toLowerCase()!=="off");
+    if(d.volume!=null && Date.now()-lastVolDrag>1500){
+      const vp=d.volume<=2?Math.round(d.volume*100):Math.round(d.volume);
+      el("volRange").value=vp;el("volTxt").textContent=vp+"%";
+    }
+    const qs=d.queue||[];
+    el("qList").innerHTML=qs.length?qs.map((t,i)=>`<div class="q-item"><span>${i+1}. ${t.title||"?"}</span><span style="color:#9ca3af">${fmtDur(t.duration)}</span></div>`).join(""):"Hàng đợi trống.";
+  }catch(e){}
+}
+async function ctrl(action,extra){
+  const gid=el("guildSel").value;
+  if(!gid)return;
+  const r=await fetch("/api/music/"+gid+"/control",{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":localStorage.getItem(K)||""},body:JSON.stringify(Object.assign({action},extra||{}))});
+  const d=await r.json();
+  el("msg").textContent=d.ok?(d.msg||("Đã chạy: "+action)):("Lỗi: "+(d.error||r.status));
+  setTimeout(pollMusic,350);
+}
+function setVol(v){lastVolDrag=Date.now();v=Number(v);el("volRange").value=v;el("volTxt").textContent=v+"%";ctrl("volume",{value:v});}
+function sleepTimer(mins){ctrl("sleep",{minutes:mins});}
+el("guildSel").addEventListener("change",pollMusic);
+loadGuilds();
+setInterval(pollMusic,3000);
+</script></body></html>"""
+        return web.Response(text=html, content_type="text/html")
+
+    _get("/owner/music", owner_music_page)
+    _post("/api/music/{guild_id}/control", api_music_control)
 

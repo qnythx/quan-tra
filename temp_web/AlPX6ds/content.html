@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sơ đồ 3D · Kiến trúc & Xử lý Quán Trà Bot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #18191c;
+      --panel: rgba(43, 45, 49, 0.88);
+      --panel-solid: #2b2d31;
+      --line: rgba(255, 255, 255, 0.12);
+      --text: #f2f3f5;
+      --muted: #9ca3af;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --green: #22c55e;
+      --violet: #a78bfa;
+      --rose: #fb7185;
+      --blue: #60a5fa;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #sceneCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #sceneCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* Floating Labels projected from 3D */
+    #labelLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 2;
+    }
+
+    .node-label {
+      position: absolute;
+      transform: translate(-50%, -135%);
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(24, 25, 28, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+      transition: opacity 0.2s, border-color 0.2s;
+    }
+
+    .node-label.dim {
+      opacity: 0.22;
+    }
+
+    .node-label.active {
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+    }
+
+    /* Top HUD */
+    .hud-top {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+      flex-wrap: wrap;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 9px 12px;
+      backdrop-filter: blur(10px);
+    }
+
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .flow-bar {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn {
+      border: 1px solid var(--line);
+      background: rgba(30, 31, 34, 0.85);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+
+    .btn:hover {
+      background: rgba(63, 66, 74, 0.9);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.active {
+      background: #f2f3f5;
+      color: #1e1f22;
+      border-color: #f2f3f5;
+      font-weight: 600;
+    }
+
+    .btn.pulse {
+      border-color: rgba(34, 211, 238, 0.55);
+      color: var(--cyan);
+    }
+
+    /* Info Drawer */
+    .info-card {
+      position: fixed;
+      right: 12px;
+      bottom: 62px;
+      width: 310px;
+      max-width: calc(100vw - 24px);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 13px 14px;
+      backdrop-filter: blur(12px);
+      z-index: 12;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .info-card.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+    }
+
+    .info-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .info-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .close-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 16px;
+      cursor: pointer;
+      padding: 0 4px;
+      line-height: 1;
+    }
+
+    .info-desc {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #d1d5db;
+      margin: 0 0 8px;
+    }
+
+    .info-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      background: rgba(24, 25, 28, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 8px 9px;
+      line-height: 1.5;
+    }
+
+    .info-meta code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--cyan);
+      font-size: 11px;
+    }
+
+    /* Bottom Controls */
+    .hud-bottom {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+      flex-wrap: wrap;
+    }
+
+    .hint-text {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .speed-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .speed-wrap input {
+      width: 78px;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    @media (max-width: 680px) {
+      .info-card {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        bottom: 64px;
+      }
+      .hint-text {
+        display: none;
+      }
+      .node-label {
+        font-size: 10px;
+        padding: 2px 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sceneCanvas"></canvas>
+  <div id="labelLayer"></div>
+
+  <div class="hud-top">
+    <div class="hud-card">
+      <div class="title">Quán Trà#3212 · Sơ đồ hoạt động 3D</div>
+      <div class="subtitle">AutoShardedBot (2 shard) · Termux Android · Web :8081 &amp; Tailscale Funnel</div>
+    </div>
+
+    <div class="hud-card flow-bar" id="flowFilters">
+      <button class="btn active" data-flow="all" type="button">Tất cả</button>
+      <button class="btn" data-flow="user" type="button">Luồng lệnh User</button>
+      <button class="btn" data-flow="owner" type="button">Autopilot Owner</button>
+      <button class="btn" data-flow="web" type="button">Web &amp; Tailscale</button>
+      <button class="btn" data-flow="backup" type="button">Lưu trữ &amp; Backup</button>
+      <button class="btn pulse" id="btnPulse" type="button">Mô phỏng gói tin</button>
+    </div>
+  </div>
+
+  <aside id="infoCard" class="info-card">
+    <div class="info-head">
+      <div class="info-title">
+        <span id="infoDot" class="swatch" style="background: var(--cyan)"></span>
+        <span id="infoTitle">Chọn một khối 3D</span>
+      </div>
+      <button id="btnCloseInfo" class="close-btn" type="button" aria-label="Đóng">×</button>
+    </div>
+    <p id="infoDesc" class="info-desc">Kéo để xoay 3D, cuộn hoặc chụm 2 ngón để phóng to/thu nhỏ, bấm vào từng khối để xem chi tiết vai trò và các lệnh liên quan.</p>
+    <div id="infoMeta" class="info-meta">Đang hiển thị: <strong>12 khối</strong> · <strong>19 luồng dữ liệu</strong> · Chạm nút lọc ở trên để soi riêng từng nhánh xử lý.</div>
+  </aside>
+
+  <div class="hud-bottom">
+    <div class="hud-card flow-bar">
+      <button class="btn active" id="btnRotate" type="button">Tự xoay: Bật</button>
+      <button class="btn" id="btnReset" type="button">Đặt lại góc</button>
+      <button class="btn" id="btnLabels" type="button">Nhãn: Bật</button>
+      <label class="speed-wrap">
+        Tốc độ
+        <input id="speedSlider" type="range" min="2" max="20" value="9" />
+      </label>
+    </div>
+
+    <div class="hud-card hint-text">Kéo chuột/tay để xoay · Cuộn để zoom · Bấm khối để soi chi tiết</div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (function () {
+      const COLORS = {
+        user: 0x60a5fa,
+        core: 0x22d3ee,
+        mid: 0xa78bfa,
+        pub: 0x22c55e,
+        owner: 0xf59e0b,
+        data: 0xfb7185,
+        web: 0x38bdf8
+      };
+
+      // Real Quán Trà Bot architecture nodes
+      const NODES = [
+        {
+          id: "discord",
+          label: "Discord Users & Server",
+          short: "Discord",
+          pos: [0, 3.6, -7.2],
+          size: [2.2, 0.9, 1.3],
+          color: COLORS.user,
+          shape: "box",
+          flows: ["user", "owner", "backup"],
+          desc: "Nguồn vào từ các server Discord: lệnh prefix t!, slash command, tương tác nút/dropdown, tin nhắn và file đính kèm.",
+          meta: "Prefix: <code>t!</code> · Server Owner: <code>/secret*thx</code>"
+        },
+        {
+          id: "gateway",
+          label: "Gateway · AutoShardedBot",
+          short: "Bot Core (2 Shard)",
+          pos: [0, 1.6, -2.5],
+          size: [2.8, 1.2, 1.8],
+          color: COLORS.core,
+          shape: "box",
+          flows: ["user", "owner", "web", "backup"],
+          desc: "Nhân bot chạy trên Termux (Android, Helio G100) với 2 shard. Nhận sự kiện WebSocket từ Discord và phân phối tới middleware & cog.",
+          meta: "Client: <code>Quán Trà#3212</code> · File: <code>main.py</code>"
+        },
+        {
+          id: "middleware",
+          label: "Middleware & Bộ lọc",
+          short: "Cooldown & Route",
+          pos: [-3.9, 1.1, 0.2],
+          size: [2.1, 0.85, 1.4],
+          color: COLORS.mid,
+          shape: "box",
+          flows: ["user"],
+          desc: "Kiểm tra cooldown toàn cục (3s + whitelist), nhận diện noprefix thông minh, tách luồng fileput khỏi auto-uploader của code.py.",
+          meta: "<code>global_cooldown.py</code> · <code>smart_noprefix.py</code> · <code>code.py</code>"
+        },
+        {
+          id: "public_cogs",
+          label: "Nhóm Cog Công khai",
+          short: "Public Cogs",
+          pos: [-4.6, -1.3, 3.8],
+          size: [2.5, 1.0, 1.6],
+          color: COLORS.pub,
+          shape: "box",
+          flows: ["user", "backup"],
+          desc: "Các lệnh thành viên dùng hàng ngày: kiểm duyệt, nhạc/voice, kinh tế (TC), bank/quest, quiz/topweek, study, biolink, tiện ích (QR, ht, net, gen).",
+          meta: "Hiển thị trong <code>t!help</code> · Tách riêng từng file để reload nhanh"
+        },
+        {
+          id: "owner_cogs",
+          label: "Quản trị Owner & Tools",
+          short: "Owner Cogs",
+          pos: [4.2, 1.2, 0.2],
+          size: [2.2, 0.9, 1.4],
+          color: COLORS.owner,
+          shape: "box",
+          flows: ["owner"],
+          desc: "Nhóm lệnh riêng Owner: quản lý file (t!fileput/fget), chạy nhanh (t!py/sh), devpanel, oguilds, oaudit, snap, grep, odoc.",
+          meta: "Chỉ hiển thị trong <code>t!ohelp</code> · Khoá <code>OWNER_ID</code>"
+        },
+        {
+          id: "autopilot",
+          label: "OwnerAutoPilot (100% Auto)",
+          short: "Autopilot",
+          pos: [4.8, -1.1, 3.5],
+          size: [2.4, 1.05, 1.5],
+          color: COLORS.owner,
+          shape: "oct",
+          flows: ["owner", "web"],
+          desc: "Chạy ngầm 24/7: tự nạp cog rơi (5 phút/lần), tự dọn rác & cache (12 giờ/lần), chấm điểm sức khoẻ 0–100 và gửi báo cáo sáng 07:30.",
+          meta: "<code>owner_autopilot.py</code> · Lệnh: <code>t!autopilot</code> / <code>t!ap</code>"
+        },
+        {
+          id: "errwatch",
+          label: "ErrWatch & SysAlert",
+          short: "Giám sát lỗi & pin",
+          pos: [1.5, -1.2, 4.9],
+          size: [2.2, 0.9, 1.4],
+          color: COLORS.rose,
+          shape: "box",
+          flows: ["owner", "backup"],
+          desc: "Tự bắt lỗi lệnh, đoán nguyên nhân tiếng Việt (10 phút cooldown) và giám sát máy bảng Termux: pin yếu ≤15%, pin đầy ≥95%, bộ nhớ trống <3 GB.",
+          meta: "<code>owner_errwatch.py</code> · <code>owner_sys.py</code>"
+        },
+        {
+          id: "json_store",
+          label: "Dữ liệu json/ & .env",
+          short: "json/ & .env",
+          pos: [-1.4, -3.4, 0.8],
+          size: [2.4, 0.95, 1.6],
+          color: COLORS.data,
+          shape: "cyl",
+          flows: ["user", "owner", "backup", "web"],
+          desc: "Nơi lưu toàn bộ trạng thái bot: kinh tế (TC), cấu hình server, kênh cảnh báo, cooldown whitelist, log. Tách riêng .env giữ bí mật token & API key.",
+          meta: "Không đẩy <code>json/</code> hay <code>.env</code> lên GitHub công khai"
+        },
+        {
+          id: "discord_logs",
+          label: "Kênh Log Riêng (Discord)",
+          short: "#sys-alert / #json-backup",
+          pos: [3.2, -3.4, -2.2],
+          size: [2.3, 0.85, 1.4],
+          color: COLORS.data,
+          shape: "box",
+          flows: ["owner", "backup"],
+          desc: "Các kênh riêng trong /secret*thx nhận log tự động: #sys-alert (cảnh báo pin/đĩa/lỗi), #json-backup (zip định kỳ), #huong-dan-owner (auto-sync 30s).",
+          meta: "<code>owner_doc_sync.py</code> · <code>json_backup.py</code>"
+        },
+        {
+          id: "github",
+          label: "GitHub Backup & Pages",
+          short: "GitHub qnythx/quan-tra",
+          pos: [-4.6, -3.5, -2.4],
+          size: [2.2, 0.85, 1.4],
+          color: COLORS.data,
+          shape: "box",
+          flows: ["backup"],
+          desc: "Tự động diff SHA mỗi 1 giờ để backup code lên repo qnythx/quan-tra (loại trừ json/ & secret). Đồng thời host trang /docs & CDN tài liệu.",
+          meta: "<code>gh_autobackup.py</code> · <code>cdn.py</code>"
+        },
+        {
+          id: "web_api",
+          label: "Web API (:8081) & MCP (:8083)",
+          short: "web/api_routes.py",
+          pos: [0, 0.7, -7.2],
+          size: [2.4, 0.9, 1.4],
+          color: COLORS.web,
+          shape: "box",
+          flows: ["web", "owner"],
+          desc: "HTTP server nội bộ phục vụ /api/status, /api/study, /api/guilds, /api/owner/health & action (bảo vệ bằng QUANTRA_API_KEY).",
+          meta: "File: <code>web/api_routes.py</code> · Cổng <code>8081</code> & <code>8083</code>"
+        },
+        {
+          id: "clients",
+          label: "Tailscale · AI Panel · KWGT",
+          short: "/owner/ai & Widget",
+          pos: [0, -2.0, -7.6],
+          size: [2.5, 0.9, 1.4],
+          color: COLORS.web,
+          shape: "box",
+          flows: ["web"],
+          desc: "Cầu nối HTTPS ra ngoài qua Tailscale Funnel cho widget Redmi KWGT (/api/status) và bảng điều khiển Owner AI (/owner/ai, /owner/guilds).",
+          meta: "<code>tailscale-termux.tail34c42f.ts.net</code>"
+        }
+      ];
+
+      const EDGES = [
+        { from: "discord", to: "gateway", flow: "user", color: COLORS.user },
+        { from: "gateway", to: "middleware", flow: "user", color: COLORS.mid },
+        { from: "middleware", to: "public_cogs", flow: "user", color: COLORS.pub },
+        { from: "public_cogs", to: "json_store", flow: "user", color: COLORS.pub },
+        { from: "public_cogs", to: "discord", flow: "user", color: COLORS.core },
+
+        { from: "gateway", to: "owner_cogs", flow: "owner", color: COLORS.owner },
+        { from: "owner_cogs", to: "autopilot", flow: "owner", color: COLORS.owner },
+        { from: "autopilot", to: "gateway", flow: "owner", color: COLORS.owner },
+        { from: "autopilot", to: "errwatch", flow: "owner", color: COLORS.rose },
+        { from: "gateway", to: "errwatch", flow: "owner", color: COLORS.rose },
+        { from: "errwatch", to: "discord_logs", flow: "owner", color: COLORS.rose },
+        { from: "autopilot", to: "discord_logs", flow: "owner", color: COLORS.owner },
+
+        { from: "json_store", to: "discord_logs", flow: "backup", color: COLORS.data },
+        { from: "json_store", to: "github", flow: "backup", color: COLORS.data },
+        { from: "public_cogs", to: "github", flow: "backup", color: COLORS.pub },
+
+        { from: "gateway", to: "web_api", flow: "web", color: COLORS.web },
+        { from: "autopilot", to: "web_api", flow: "web", color: COLORS.owner },
+        { from: "json_store", to: "web_api", flow: "web", color: COLORS.data },
+        { from: "web_api", to: "clients", flow: "web", color: COLORS.web }
+      ];
+
+      // Scene setup
+      const canvas = document.getElementById("sceneCanvas");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setClearColor(0x18191c, 1);
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x18191c, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 100);
+
+      // Orbit camera state (custom, no extra CDN script needed)
+      const camState = {
+        theta: 0.42,
+        phi: 1.05,
+        radius: 17.5,
+        target: new THREE.Vector3(0, -0.3, -0.8),
+        autoRotate: true,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0,
+        activeFlow: "all",
+        speed: 0.9,
+        showLabels: true,
+        selectedId: null
+      };
+
+      function updateCameraPos() {
+        const x = camState.target.x + camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+        const y = camState.target.y + camState.radius * Math.cos(camState.phi);
+        const z = camState.target.z + camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+        camera.position.set(x, y, z);
+        camera.lookAt(camState.target);
+      }
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      keyLight.position.set(10, 16, 12);
+      scene.add(keyLight);
+      const rimLight = new THREE.DirectionalLight(0x22d3ee, 0.45);
+      rimLight.position.set(-12, 8, -10);
+      scene.add(rimLight);
+
+      // Subtle floor grid
+      const grid = new THREE.GridHelper(28, 28, 0x3b3d44, 0x26282d);
+      grid.position.y = -4.6;
+      scene.add(grid);
+
+      // Build nodes
+      const nodeMap = new Map();
+      const clickableMeshes = [];
+      const labelLayer = document.getElementById("labelLayer");
+
+      NODES.forEach((n) => {
+        const group = new THREE.Group();
+        group.position.set(n.pos[0], n.pos[1], n.pos[2]);
+
+        let geo;
+        if (n.shape === "cyl") {
+          geo = new THREE.CylinderGeometry(n.size[0] * 0.48, n.size[0] * 0.48, n.size[1], 24);
+        } else if (n.shape === "oct") {
+          geo = new THREE.OctahedronGeometry(n.size[0] * 0.42, 0);
+        } else {
+          geo = new THREE.BoxGeometry(n.size[0], n.size[1], n.size[2]);
+        }
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x2b2d31,
+          emissive: n.color,
+          emissiveIntensity: 0.22,
+          roughness: 0.35,
+          metalness: 0.25,
+          transparent: true,
+          opacity: 0.94
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.userData = { nodeId: n.id };
+        group.add(mesh);
+
+        // Glowing wireframe edge
+        const wire = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geo),
+          new THREE.LineBasicMaterial({ color: n.color, transparent: true, opacity: 0.72 })
+        );
+        group.add(wire);
+
+        scene.add(group);
+        clickableMeshes.push(mesh);
+
+        // HTML floating label
+        const lbl = document.createElement("div");
+        lbl.className = "node-label";
+        lbl.textContent = n.short;
+        labelLayer.appendChild(lbl);
+
+        nodeMap.set(n.id, { data: n, group, mesh, mat, wire, labelEl: lbl });
+      });
+
+      // Build curved edges & animated packets
+      const edgeObjs = [];
+      const packetGeo = new THREE.SphereGeometry(0.11, 12, 12);
+
+      EDGES.forEach((e, idx) => {
+        const a = nodeMap.get(e.from);
+        const b = nodeMap.get(e.to);
+        if (!a || !b) return;
+
+        const p0 = new THREE.Vector3(...a.data.pos);
+        const p2 = new THREE.Vector3(...b.data.pos);
+        const mid = p0.clone().lerp(p2, 0.5);
+        mid.y += (idx % 2 === 0 ? 0.65 : -0.45);
+        const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
+        const pts = curve.getPoints(32);
+
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+        const lineMat = new THREE.LineBasicMaterial({ color: e.color, transparent: true, opacity: 0.48 });
+        const line = new THREE.Line(lineGeo, lineMat);
+        scene.add(line);
+
+        const pktMat = new THREE.MeshBasicMaterial({ color: e.color, transparent: true, opacity: 0.95 });
+        const pkt = new THREE.Mesh(packetGeo, pktMat);
+        scene.add(pkt);
+
+        edgeObjs.push({
+          edge: e,
+          curve,
+          line,
+          lineMat,
+          pkt,
+          pktMat,
+          t: (idx * 0.19) % 1,
+          boost: 0
+        });
+      });
+
+      // Flow filter & highlight logic
+      function applyFlowFilter() {
+        const f = camState.activeFlow;
+        nodeMap.forEach((obj) => {
+          const hit = f === "all" || obj.data.flows.includes(f);
+          obj.mat.opacity = hit ? 0.94 : 0.22;
+          obj.mat.emissiveIntensity = (obj.data.id === camState.selectedId) ? 0.65 : (hit ? 0.24 : 0.05);
+          obj.wire.material.opacity = hit ? 0.78 : 0.12;
+          obj.labelEl.classList.toggle("dim", !hit);
+          obj.labelEl.classList.toggle("active", obj.data.id === camState.selectedId);
+        });
+        edgeObjs.forEach((eo) => {
+          const hit = f === "all" || eo.edge.flow === f;
+          eo.lineMat.opacity = hit ? 0.52 : 0.07;
+          eo.pkt.visible = hit;
+        });
+      }
+
+      // Selection card
+      const infoCard = document.getElementById("infoCard");
+      const infoDot = document.getElementById("infoDot");
+      const infoTitle = document.getElementById("infoTitle");
+      const infoDesc = document.getElementById("infoDesc");
+      const infoMeta = document.getElementById("infoMeta");
+
+      function selectNode(id) {
+        camState.selectedId = id;
+        const obj = nodeMap.get(id);
+        if (!obj) {
+          infoCard.classList.add("hidden");
+          applyFlowFilter();
+          return;
+        }
+        const n = obj.data;
+        infoDot.style.background = "#" + n.color.toString(16).padStart(6, "0");
+        infoTitle.textContent = n.label;
+        infoDesc.textContent = n.desc;
+        infoMeta.innerHTML = n.meta;
+        infoCard.classList.remove("hidden");
+        applyFlowFilter();
+      }
+
+      // Raycasting on click/tap
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downX = 0, downY = 0;
+
+      function handlePick(clientX, clientY) {
+        pointer.x = (clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickableMeshes, false);
+        if (hits.length > 0) {
+          selectNode(hits[0].object.userData.nodeId);
+        }
+      }
+
+      // Pointer & Touch Orbit controls
+      canvas.addEventListener("pointerdown", (e) => {
+        camState.dragging = true;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        downX = e.clientX;
+        downY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!camState.dragging) return;
+        const dx = e.clientX - camState.lastX;
+        const dy = e.clientY - camState.lastY;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        camState.theta -= dx * 0.007;
+        camState.phi = Math.max(0.28, Math.min(Math.PI - 0.35, camState.phi - dy * 0.007));
+      });
+
+      canvas.addEventListener("pointerup", (e) => {
+        if (!camState.dragging) return;
+        camState.dragging = false;
+        const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+        if (dist < 6) handlePick(e.clientX, e.clientY);
+      });
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        camState.radius = Math.max(8, Math.min(30, camState.radius + e.deltaY * 0.015));
+      }, { passive: false });
+
+      // Pinch zoom on mobile/tablet
+      canvas.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 2) {
+          camState.dragging = false;
+          camState.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 2) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (camState.pinchDist > 0) {
+            camState.radius = Math.max(8, Math.min(30, camState.radius + (camState.pinchDist - d) * 0.05));
+          }
+          camState.pinchDist = d;
+        }
+      }, { passive: true });
+
+      // UI buttons
+      document.querySelectorAll("#flowFilters [data-flow]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#flowFilters [data-flow]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          camState.activeFlow = btn.dataset.flow;
+          applyFlowFilter();
+        });
+      });
+
+      document.getElementById("btnPulse").addEventListener("click", () => {
+        const f = camState.activeFlow;
+        edgeObjs.forEach((eo, i) => {
+          if (f === "all" || eo.edge.flow === f) {
+            eo.t = (i * 0.03) % 0.15;
+            eo.boost = 1.0;
+          }
+        });
+      });
+
+      const btnRotate = document.getElementById("btnRotate");
+      btnRotate.addEventListener("click", () => {
+        camState.autoRotate = !camState.autoRotate;
+        btnRotate.textContent = `Tự xoay: ${camState.autoRotate ? "Bật" : "Tắt"}`;
+        btnRotate.classList.toggle("active", camState.autoRotate);
+      });
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        camState.theta = 0.42;
+        camState.phi = 1.05;
+        camState.radius = 17.5;
+        camState.target.set(0, -0.3, -0.8);
+      });
+
+      const btnLabels = document.getElementById("btnLabels");
+      btnLabels.addEventListener("click", () => {
+        camState.showLabels = !camState.showLabels;
+        btnLabels.textContent = `Nhãn: ${camState.showLabels ? "Bật" : "Tắt"}`;
+        labelLayer.style.display = camState.showLabels ? "block" : "none";
+      });
+
+      document.getElementById("speedSlider").addEventListener("input", (e) => {
+        camState.speed = Number(e.target.value) / 10;
+      });
+
+      document.getElementById("btnCloseInfo").addEventListener("click", () => {
+        infoCard.classList.add("hidden");
+        camState.selectedId = null;
+        applyFlowFilter();
+      });
+
+      // Resize
+      function onResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+      window.addEventListener("resize", onResize);
+      onResize();
+
+      // Animation loop
+      const tmpV = new THREE.Vector3();
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (camState.autoRotate && !camState.dragging) {
+          camState.theta += dt * 0.14;
+        }
+        updateCameraPos();
+
+        // Gentle float on oct node (Autopilot)
+        const ap = nodeMap.get("autopilot");
+        if (ap) ap.group.rotation.y += dt * 0.7;
+
+        // Animate packets
+        edgeObjs.forEach((eo) => {
+          const speedMult = eo.boost > 0 ? (1 + eo.boost * 2.2) : 1;
+          eo.t = (eo.t + dt * 0.28 * camState.speed * speedMult) % 1;
+          if (eo.boost > 0) eo.boost = Math.max(0, eo.boost - dt * 0.6);
+          const pos = eo.curve.getPointAt(eo.t);
+          eo.pkt.position.copy(pos);
+          const s = eo.boost > 0 ? (1 + eo.boost * 0.9) : 1;
+          eo.pkt.scale.set(s, s, s);
+        });
+
+        renderer.render(scene, camera);
+
+        // Project 3D positions to HTML labels
+        if (camState.showLabels) {
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          nodeMap.forEach((obj) => {
+            tmpV.set(obj.data.pos[0], obj.data.pos[1] + obj.data.size[1] * 0.65, obj.data.pos[2]);
+            tmpV.project(camera);
+            if (tmpV.z > 1) {
+              obj.labelEl.style.display = "none";
+            } else {
+              obj.labelEl.style.display = "block";
+              obj.labelEl.style.left = `${(tmpV.x * 0.5 + 0.5) * w}px`;
+              obj.labelEl.style.top = `${(-tmpV.y * 0.5 + 0.5) * h}px`;
+            }
+          });
+        }
+      }
+
+      applyFlowFilter();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

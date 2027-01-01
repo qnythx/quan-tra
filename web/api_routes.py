@@ -483,3 +483,295 @@ load();
     _get("/owner/guilds", owner_guilds_page)
     _post("/api/guild/{guild_id}/invite", api_guild_invite)
     _post("/api/guild/{guild_id}/leave", api_guild_leave)
+
+    def _local_ram_info():
+        try:
+            info = {}
+            with open("/proc/meminfo", "r", encoding="utf-8") as f:
+                for line in f:
+                    k, v = line.split(":", 1)
+                    info[k.strip()] = int(v.strip().split()[0])
+            tot = info.get("MemTotal", 0)
+            avail = info.get("MemAvailable", 0)
+            if tot > 0:
+                used = tot - avail
+                return {"used_mb": round(used / 1024), "total_mb": round(tot / 1024), "pct": round(used / tot * 100, 1)}
+        except Exception:
+            pass
+        return None
+
+    def _local_disk_info():
+        import shutil
+        try:
+            tgt = "/storage/emulated/0" if os.path.exists("/storage/emulated/0") else "."
+            du = shutil.disk_usage(tgt)
+            return {
+                "used_gb": round(du.used / (1024 ** 3), 2),
+                "free_gb": round(du.free / (1024 ** 3), 2),
+                "total_gb": round(du.total / (1024 ** 3), 2),
+            }
+        except Exception:
+            return None
+
+    async def api_owner_health(q: web.Request):
+        if not _require_owner_key(q):
+            return web.json_response({"ok": False, "error": "unauthorized_or_key_unset"}, status=401)
+        bot = _get_bot(dash)
+        if not bot:
+            return web.json_response({"ok": False, "error": "bot_unavailable"}, status=503)
+
+        ap_cog = bot.get_cog("OwnerAutoPilot")
+        ew_cog = bot.get_cog("OwnerErrWatch")
+        sys_cog = bot.get_cog("OwnerSys")
+        guilds = list(getattr(bot, "guilds", []))
+
+        # Scan cogs directory
+        cogs_dir = "cogs"
+        all_files = []
+        if os.path.isdir(cogs_dir):
+            all_files = sorted(
+                fn[:-3] for fn in os.listdir(cogs_dir)
+                if fn.endswith(".py") and not fn.startswith("_") and " " not in fn and fn == fn.lower()
+            )
+        unloaded = [c for c in all_files if f"cogs.{c}" not in bot.extensions]
+        lat_ms = round(bot.latency * 1000, 1) if bot.latency else 0.0
+        ram = _local_ram_info()
+        disk = _local_disk_info()
+
+        errs = []
+        if ew_cog and getattr(ew_cog, "items", None):
+            ordered = sorted(ew_cog.items.items(), key=lambda kv: kv[1].get("count", 0), reverse=True)[:10]
+            for k, v in ordered:
+                errs.append({
+                    "key": k,
+                    "count": v.get("count", 1),
+                    "last": v.get("last", ""),
+                    "msg": v.get("msg", "")[:140],
+                    "hint": v.get("hint", ""),
+                })
+
+        score = 100
+        insights = []
+        if lat_ms > 500:
+            score -= 18
+            insights.append(f"Ping cao ({lat_ms} ms) — kiểm tra mạng hoặc Tailscale Funnel.")
+        elif lat_ms > 300:
+            score -= 8
+            insights.append(f"Ping hơi cao ({lat_ms} ms), vẫn hoạt động được.")
+        if unloaded:
+            score -= min(25, len(unloaded) * 6)
+            insights.append(f"Phát hiện {len(unloaded)} cog chưa nạp: {', '.join(unloaded[:5])}. Bấm Tự nạp cog để khôi phục.")
+        if ram and ram["pct"] >= 88:
+            score -= 15
+            insights.append(f"RAM cao ({ram['pct']}%) — nên đóng app nền trên máy bảng hoặc restart bot.")
+        elif ram and ram["pct"] >= 75:
+            score -= 6
+            insights.append(f"RAM đang dùng {ram['pct']}% ({ram['used_mb']}/{ram['total_mb']} MB).")
+        if disk and disk["free_gb"] < 3.0:
+            score -= 20
+            insights.append(f"Bộ nhớ trống thấp ({disk['free_gb']} GB < 3 GB) — bấm Dọn rác ngay.")
+        if errs:
+            score -= min(20, len(errs) * 5)
+            insights.append(f"Có {len(errs)} nhóm lỗi lệnh đang ghi nhận. Xem gợi ý nguyên nhân bên dưới.")
+        if not insights:
+            insights.append("Mọi chỉ số ổn định. Hệ thống tự động hóa đang vận hành bình thường.")
+        score = max(0, min(100, score))
+
+        return web.json_response({
+            "ok": True,
+            "score": score,
+            "level": "Tốt" if score >= 85 else ("Cần chú ý" if score >= 60 else "Cảnh báo"),
+            "bot": {
+                "name": str(bot.user) if bot.user else None,
+                "online": bot.is_ready(),
+                "latency_ms": lat_ms,
+                "guilds": len(guilds),
+                "users": sum((g.member_count or 0) for g in guilds),
+                "shards": getattr(bot, "shard_count", 1),
+                "uptime_sec": int(time.time() - _BOOT_TS),
+            },
+            "cogs": {
+                "loaded": len(all_files) - len(unloaded),
+                "total": len(all_files),
+                "unloaded": unloaded,
+            },
+            "ram": ram,
+            "disk": disk,
+            "errors": errs,
+            "autopilot": {
+                "active": bool(ap_cog and ap_cog.cfg.get("enabled")),
+                "last_heal": ap_cog.last_heal if ap_cog else None,
+                "last_clean": ap_cog.last_clean if ap_cog else None,
+            },
+            "sys_alert": bool(sys_cog and sys_cog.cfg.get("enabled")) if sys_cog else False,
+            "insights": insights,
+        })
+
+    async def api_owner_action(q: web.Request):
+        if not _require_owner_key(q):
+            return web.json_response({"ok": False, "error": "unauthorized_or_key_unset"}, status=401)
+        bot = _get_bot(dash)
+        if not bot:
+            return web.json_response({"ok": False, "error": "bot_unavailable"}, status=503)
+        try:
+            body = await q.json()
+        except Exception:
+            body = {}
+        act = str(body.get("action", "")).strip()
+
+        if act == "heal_cogs":
+            ap_cog = bot.get_cog("OwnerAutoPilot")
+            if ap_cog:
+                res = await ap_cog.run_heal(force=True)
+                return web.json_response({"ok": True, "action": act, "result": res})
+            return web.json_response({"ok": False, "error": "autopilot_not_loaded"}, status=404)
+
+        if act == "clean_junk":
+            ap_cog = bot.get_cog("OwnerAutoPilot")
+            if ap_cog:
+                res = ap_cog.run_clean()
+                return web.json_response({"ok": True, "action": act, "result": res})
+            return web.json_response({"ok": False, "error": "autopilot_not_loaded"}, status=404)
+
+        if act == "clear_errors":
+            ew_cog = bot.get_cog("OwnerErrWatch")
+            if ew_cog:
+                n = len(ew_cog.items)
+                ew_cog.items.clear()
+                return web.json_response({"ok": True, "action": act, "cleared": n})
+            return web.json_response({"ok": False, "error": "errwatch_not_loaded"}, status=404)
+
+        if act == "reload_cog":
+            name = str(body.get("cog", "")).strip().lower()
+            if not name or "/" in name or ".." in name:
+                return web.json_response({"ok": False, "error": "invalid_cog"}, status=400)
+            ext = f"cogs.{name}"
+            try:
+                if ext in bot.extensions:
+                    await bot.reload_extension(ext)
+                else:
+                    await bot.load_extension(ext)
+                return web.json_response({"ok": True, "action": act, "cog": name})
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+        if act == "restart_bot":
+            import asyncio, sys
+            async def _do_restart():
+                await asyncio.sleep(1.0)
+                os.execv(sys.executable, [sys.executable] + sys.argv)
+            asyncio.create_task(_do_restart())
+            return web.json_response({"ok": True, "action": act, "msg": "Đang khởi động lại..."})
+
+        return web.json_response({"ok": False, "error": "unknown_action"}, status=400)
+
+    async def owner_ai_dashboard(_q: web.Request):
+        html = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quán Trà · Owner AI Panel</title>
+<style>
+:root{--bg:#1e1f22;--card:#2b2d31;--line:#3b3d44;--txt:#f2f3f5;--mut:#9ca3af;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--acc:#38bdf8}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,sans-serif}
+.wrap{max-width:980px;margin:0 auto}
+.top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
+.auth{display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%}
+input{flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:#fff}
+button,a.btn{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--txt);cursor:pointer;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+button.p{background:#f2f3f5;color:#1e1f22;border-color:#f2f3f5;font-weight:600}
+button.d{color:#fca5a5;border-color:rgba(239,68,68,.4)}
+button:hover{filter:brightness(1.08)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.k{font-size:12px;color:var(--mut)}
+.v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.sub{font-size:12px;color:var(--mut);margin-top:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.b-ok{color:var(--ok);border-color:rgba(34,197,94,.4)}
+.b-warn{color:var(--warn);border-color:rgba(245,158,11,.4)}
+.b-bad{color:var(--bad);border-color:rgba(239,68,68,.4)}
+ul.ins{margin:8px 0 0;padding-left:18px;color:var(--txt)}
+ul.ins li{margin:4px 0}
+.err-item{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin-top:8px}
+.err-h{font-size:13px;font-weight:600;color:#fca5a5}
+.err-m{font-size:12px;color:var(--mut);margin-top:3px;word-break:break-word}
+#msg{font-size:12.5px;color:var(--acc);margin:6px 0 10px;min-height:18px}
+</style></head><body><div class="wrap">
+<div class="top">
+  <div><b style="font-size:17px">Owner AI Control</b> <span id="lvl" class="badge">Chưa kết nối</span></div>
+  <div class="row" style="margin:0"><a class="btn" href="/owner/guilds">Quản lý Server</a><button onclick="load()">Làm mới</button></div>
+</div>
+<div class="auth">
+  <input id="k" type="password" placeholder="Nhập QUANTRA_API_KEY để mở khóa điều khiển">
+  <button class="p" onclick="saveKey()">Lưu key</button>
+</div>
+<div id="msg"></div>
+
+<div class="grid">
+  <div class="card"><div class="k">Điểm sức khoẻ</div><div id="sScore" class="v">--</div><div id="sBot" class="sub">--</div></div>
+  <div class="card"><div class="k">Ping & Shard</div><div id="sPing" class="v">--</div><div id="sUp" class="sub">--</div></div>
+  <div class="card"><div class="k">Cog & Tự động hoá</div><div id="sCog" class="v">--</div><div id="sAp" class="sub">--</div></div>
+  <div class="card"><div class="k">RAM & Bộ nhớ</div><div id="sRam" class="v">--</div><div id="sDisk" class="sub">--</div></div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+  <div class="k">Phân tích tự động & gợi ý xử lý</div>
+  <ul id="insList" class="ins"><li>Nhập key rồi bấm Lưu key để tải dữ liệu live.</li></ul>
+  <div class="row">
+    <button class="p" onclick="act('heal_cogs')">Tự nạp cog rơi</button>
+    <button onclick="act('clean_junk')">Dọn rác tạm</button>
+    <button onclick="act('clear_errors')">Xoá bộ đếm lỗi</button>
+    <button class="d" onclick="act('restart_bot',true)">Restart bot</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="k">Lỗi lệnh đã gom gần đây</div>
+  <div id="errBox" class="sub" style="margin-top:6px">Chưa có dữ liệu.</div>
+</div>
+</div>
+<script>
+const K="qt_api_key";
+const el=id=>document.getElementById(id);
+el("k").value=localStorage.getItem(K)||"";
+function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);return (d?d+"d ":"")+h+"h "+m+"m";}
+function saveKey(){localStorage.setItem(K,el("k").value.trim());el("msg").textContent="Đã lưu key.";load();}
+async function act(action,ask){
+  if(ask && !confirm("Khởi động lại toàn bộ bot?")) return;
+  el("msg").textContent="Đang chạy "+action+"...";
+  const r=await fetch("/api/owner/action",{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":localStorage.getItem(K)||""},body:JSON.stringify({action})});
+  const d=await r.json();
+  el("msg").textContent=d.ok?("Xong: "+JSON.stringify(d.result||d.cleared||d.msg||"OK")):("Lỗi: "+(d.error||r.status));
+  setTimeout(load,800);
+}
+async function load(){
+  const key=localStorage.getItem(K)||"";
+  if(!key){return;}
+  try{
+    const r=await fetch("/api/owner/health",{headers:{"X-API-Key":key}});
+    const d=await r.json();
+    if(!d.ok){el("lvl").textContent="Sai key";el("lvl").className="badge b-bad";el("msg").textContent="Lỗi: "+(d.error||r.status);return;}
+    el("sScore").textContent=d.score+"/100";
+    el("lvl").textContent=d.level;
+    el("lvl").className="badge "+(d.score>=85?"b-ok":d.score>=60?"b-warn":"b-bad");
+    el("sBot").textContent=(d.bot.guilds||0)+" server · "+(d.bot.users||0)+" mem";
+    el("sPing").textContent=(d.bot.latency_ms||0)+" ms";
+    el("sUp").textContent=(d.bot.shards||1)+" shard · Uptime "+fmtUp(d.bot.uptime_sec||0);
+    el("sCog").textContent=d.cogs.loaded+"/"+d.cogs.total;
+    el("sAp").textContent="Autopilot: "+(d.autopilot.active?"Bật":"Tắt");
+    el("sRam").textContent=d.ram?(d.ram.pct+"%"):"?";
+    el("sDisk").textContent=d.disk?("Trống "+d.disk.free_gb+" GB"):"?";
+    el("insList").innerHTML=(d.insights||[]).map(x=>"<li>"+x+"</li>").join("");
+    el("errBox").innerHTML=(d.errors&&d.errors.length)?d.errors.map(e=>`<div class="err-item"><div class="err-h">x${e.count} · ${e.key} (${e.last})</div><div class="err-m">${e.msg}</div><div class="err-m" style="color:#f2f3f5">→ ${e.hint}</div></div>`).join(""):"Không ghi nhận lỗi code nào.";
+  }catch(e){el("msg").textContent="Không kết nối được API.";}
+}
+load();
+setInterval(load,15000);
+</script></body></html>"""
+        return web.Response(text=html, content_type="text/html")
+
+    _get("/owner/ai", owner_ai_dashboard)
+    _get("/api/owner/health", api_owner_health)
+    _post("/api/owner/action", api_owner_action)
+

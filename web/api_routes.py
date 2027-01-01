@@ -776,6 +776,7 @@ setInterval(load,15000);
     _post("/api/owner/action", api_owner_action)
 
     _music_sleep_tasks = {}
+    _music_stay_247 = set()
 
     async def api_music_control(q: web.Request):
         if not _require_owner_key(q):
@@ -791,13 +792,97 @@ setInterval(load,15000);
             return web.json_response({"ok": False, "error": "guild_not_found"}, status=404)
         players = getattr(cog, "players", {}) or {} if cog else {}
         player = players.get(gid)
-        vc = getattr(player, "vc", None) if player else g.voice_client
+        # Always prefer live guild.voice_client, fall back to player.vc
+        vc = g.voice_client or (getattr(player, "vc", None) if player else None)
 
         try:
             body = await q.json()
         except Exception:
             body = {}
         act = str(body.get("action", "")).strip()
+
+        def _set_source_volume(v_client, vol_f: float) -> bool:
+            if not v_client:
+                return False
+            src = getattr(v_client, "source", None)
+            changed = False
+            while src is not None:
+                if hasattr(src, "volume"):
+                    try:
+                        src.volume = vol_f
+                        changed = True
+                    except Exception:
+                        pass
+                src = getattr(src, "original", None)
+            return changed
+
+        def _voice_info():
+            if not vc or not getattr(vc, "channel", None):
+                return {"connected": False, "channel_id": None, "channel_name": None, "self_mute": False, "self_deaf": False, "stay_247": gid in _music_stay_247}
+            me = g.me
+            vs = getattr(me, "voice", None) if me else None
+            return {
+                "connected": True,
+                "channel_id": str(vc.channel.id),
+                "channel_name": vc.channel.name,
+                "self_mute": bool(vs and vs.self_mute),
+                "self_deaf": bool(vs and vs.self_deaf),
+                "stay_247": gid in _music_stay_247,
+            }
+
+        if act == "list_channels":
+            chans = [{"id": str(c.id), "name": c.name, "members": len(c.members)} for c in g.voice_channels]
+            return web.json_response({"ok": True, "channels": chans, "voice": _voice_info()})
+
+        if act == "join_voice":
+            cid = body.get("channel_id")
+            target = g.get_channel(int(cid)) if cid else (g.voice_channels[0] if g.voice_channels else None)
+            if not target:
+                return web.json_response({"ok": False, "error": "voice_channel_not_found"}, status=404)
+            try:
+                if g.voice_client:
+                    await g.voice_client.move_to(target)
+                else:
+                    await target.connect(self_deaf=bool(body.get("self_deaf", True)))
+                vc = g.voice_client
+                return web.json_response({"ok": True, "action": act, "voice": _voice_info(), "msg": f"Đã vào phòng {target.name}"})
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+        if act == "leave_voice":
+            _music_stay_247.discard(gid)
+            if vc:
+                try:
+                    await vc.disconnect(force=True)
+                except Exception as e:
+                    return web.json_response({"ok": False, "error": str(e)}, status=500)
+            vc = None
+            return web.json_response({"ok": True, "action": act, "voice": _voice_info(), "msg": "Đã rời phòng voice"})
+
+        if act == "voice_state":
+            if not g.me or not g.voice_client or not g.voice_client.channel:
+                return web.json_response({"ok": False, "error": "not_in_voice"}, status=400)
+            vs = getattr(g.me, "voice", None)
+            cur_mute = bool(vs and vs.self_mute)
+            cur_deaf = bool(vs and vs.self_deaf)
+            new_mute = bool(body.get("self_mute", cur_mute))
+            new_deaf = bool(body.get("self_deaf", cur_deaf))
+            try:
+                await g.change_voice_state(channel=g.voice_client.channel, self_mute=new_mute, self_deaf=new_deaf)
+                return web.json_response({"ok": True, "action": act, "self_mute": new_mute, "self_deaf": new_deaf, "msg": "Đã cập nhật trạng thái voice"})
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+        if act == "stay_247":
+            if gid in _music_stay_247:
+                _music_stay_247.discard(gid)
+                if player is not None and hasattr(player, "stay_247"):
+                    player.stay_247 = False
+                return web.json_response({"ok": True, "stay_247": False, "msg": "Đã tắt treo voice 24/7"})
+            _music_stay_247.add(gid)
+            if player is not None and hasattr(player, "stay_247"):
+                player.stay_247 = True
+            return web.json_response({"ok": True, "stay_247": True, "msg": "Đã bật treo voice 24/7"})
 
         if act == "pause_resume":
             if not vc:
@@ -827,7 +912,7 @@ setInterval(load,15000);
                     vc.stop()
                 except Exception:
                     pass
-                if body.get("leave", True):
+                if body.get("leave", True) and gid not in _music_stay_247:
                     try:
                         await vc.disconnect(force=True)
                     except Exception:
@@ -868,7 +953,7 @@ setInterval(load,15000);
 
         if act == "volume":
             try:
-                vol_pct = max(0, min(150, int(body.get("value", 50))))
+                vol_pct = max(0, min(200, int(body.get("value", 50))))
             except (TypeError, ValueError):
                 return web.json_response({"ok": False, "error": "invalid_volume"}, status=400)
             vol_f = vol_pct / 100.0
@@ -877,12 +962,8 @@ setInterval(load,15000);
                     player.volume = vol_f
                 except Exception:
                     pass
-            if vc and getattr(vc, "source", None) is not None and hasattr(vc.source, "volume"):
-                try:
-                    vc.source.volume = vol_f
-                except Exception:
-                    pass
-            return web.json_response({"ok": True, "action": act, "volume_pct": vol_pct})
+            applied_src = _set_source_volume(vc, vol_f)
+            return web.json_response({"ok": True, "action": act, "volume_pct": vol_pct, "applied_live": applied_src, "msg": f"Đã đặt âm lượng {vol_pct}%" + (" (áp dụng ngay)" if applied_src else " (sẽ áp dụng bài kế)")})
 
         if act == "sleep":
             import asyncio
@@ -898,6 +979,7 @@ setInterval(load,15000);
             mins = min(360, mins)
             async def _sleep_leave():
                 await asyncio.sleep(mins * 60)
+                _music_stay_247.discard(gid)
                 v = g.voice_client
                 if v:
                     try:
@@ -914,148 +996,230 @@ setInterval(load,15000);
     async def owner_music_page(_q: web.Request):
         html = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quán Trà · Điều khiển Nhạc</title>
+<title>Quán Trà · Voice &amp; Nhạc</title>
 <style>
-:root{--bg:#1e1f22;--card:#2b2d31;--card2:#232428;--line:#3b3d44;--txt:#f2f3f5;--mut:#9ca3af;--blue:#5865f2;--red:#da373c;--green:#23a55a}
+:root{--rail:#1e1f22;--side:#2b2d31;--main:#313338;--card:#2b2d31;--line:#3f4147;--txt:#f2f3f5;--mut:#b5bac1;--dim:#80848e;--blurple:#5865f2;--green:#23a55a;--red:#da373c;--yellow:#f0b232}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;padding:16px;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,sans-serif}
-.wrap{max-width:560px;margin:0 auto}
-.top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.nav a{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);text-decoration:none;font-size:12.5px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-select,input[type=password]{flex:1;min-width:140px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:13.5px}
-button{border:1px solid var(--line);background:var(--card);color:var(--txt);padding:9px 13px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;transition:transform .08s,filter .12s}
-button:active{transform:scale(.95)}
-button:hover{filter:brightness(1.1)}
-button.blue{background:var(--blue);border-color:var(--blue);color:#fff}
-button.red{background:var(--red);border-color:var(--red);color:#fff}
-button.green{background:var(--green);border-color:var(--green);color:#fff}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
-.np{border-left:4px solid var(--blue);background:var(--card2);border-radius:8px;padding:12px 14px}
-.np-tag{font-size:12px;color:#b5bac1;font-weight:600}
-.np-title{font-size:16px;font-weight:700;margin:4px 0 8px;color:#93c5fd;word-break:break-word}
-.meta{display:flex;gap:18px;font-size:12.5px;color:#b5bac1;flex-wrap:wrap}
-.meta b{display:block;color:var(--txt);font-size:13px;margin-top:2px}
-.ctrl-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
-.ctrl-grid button{padding:11px 4px;font-size:17px}
-.ctrl-row2{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-.vol-wrap{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.vol-head{display:flex;justify-content:space-between;font-size:12.5px;color:#b5bac1;margin-bottom:6px}
-input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
-.presets{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.presets button{padding:5px 10px;font-size:12px;background:var(--card2)}
-.q-item{padding:7px 9px;border-radius:7px;background:var(--card2);border:1px solid var(--line);margin-top:6px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
-#msg{font-size:12.5px;color:#93c5fd;min-height:18px;margin-top:8px}
-</style></head><body><div class="wrap">
-<div class="top">
-  <b style="font-size:16px">Điều khiển Nhạc · Quán Trà</b>
-  <div class="nav row"><a href="/owner/ai">AI Panel</a><a href="/owner/guilds">Server</a></div>
-</div>
+html,body{margin:0;height:100%;background:var(--main);color:var(--txt);font:14px/1.42 "gg sans","Inter",system-ui,-apple-system,sans-serif}
+.app{display:grid;grid-template-columns:68px 236px 1fr;height:100vh;overflow:hidden}
+@media(max-width:780px){.app{grid-template-columns:1fr;height:auto;min-height:100vh;overflow:visible}.rail,.side{border-right:none!important;border-bottom:1px solid var(--line)}.rail{flex-direction:row!important;overflow-x:auto;padding:8px!important}.side{max-height:220px;overflow-y:auto}}
+.rail{background:var(--rail);padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;overflow-y:auto;border-right:1px solid #1a1b1e}
+.srv{width:46px;height:46px;border-radius:23px;background:var(--side);color:var(--txt);border:none;font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:border-radius .15s,background .15s;position:relative;flex-shrink:0}
+.srv:hover,.srv.active{border-radius:14px;background:var(--blurple)}
+.srv .dot{position:absolute;right:1px;bottom:1px;width:11px;height:11px;border-radius:50%;background:var(--green);border:2px solid var(--rail);display:none}
+.srv.live .dot{display:block}
+.side{background:var(--side);display:flex;flex-direction:column;border-right:1px solid #232428}
+.side-h{padding:12px 14px;font-weight:700;font-size:14.5px;border-bottom:1px solid #232428;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-list{padding:8px;overflow-y:auto;flex:1}
+.cat{font-size:11px;font-weight:700;color:var(--dim);letter-spacing:.04em;text-transform:uppercase;padding:8px 6px 4px}
+.vc-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 8px;border:none;border-radius:6px;background:transparent;color:var(--mut);cursor:pointer;font-size:13px;text-align:left}
+.vc-item:hover{background:#35373c;color:var(--txt)}
+.vc-item.joined{background:#404249;color:var(--txt);font-weight:600}
+.vc-badge{font-size:11px;color:var(--dim)}
+.voice-bar{padding:9px 10px;background:#232428;border-top:1px solid #1a1b1e;display:flex;flex-direction:column;gap:6px}
+.vb-st{font-size:11.5px;color:var(--green);font-weight:600}
+.vb-st.off{color:var(--dim)}
+.vb-btns{display:flex;gap:6px}
+.vb-btns button{flex:1;padding:6px 4px;border-radius:6px;border:none;background:#2b2d31;color:var(--txt);cursor:pointer;font-size:12px;font-weight:600}
+.vb-btns button.on{background:var(--red);color:#fff}
+.vb-btns button.stay-on{background:var(--green);color:#fff}
+.main{display:flex;flex-direction:column;overflow-y:auto;padding:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.nav{display:flex;gap:6px;flex-wrap:wrap}
+.nav a,.chip-btn{padding:6px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line);color:var(--txt);text-decoration:none;font-size:12px;font-weight:600;cursor:pointer}
+.key-row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+input[type=password]{flex:1;min-width:160px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:#1e1f22;color:#fff;font-size:13px}
+.embed{margin-top:14px;background:var(--card);border-left:4px solid var(--blurple);border-radius:8px;padding:14px 16px;max-width:620px}
+.e-tag{font-size:12px;color:var(--mut);font-weight:600;display:flex;align-items:center;gap:6px}
+.e-title{font-size:16.5px;font-weight:700;color:#93c5fd;margin:5px 0 10px;word-break:break-word}
+.e-fields{display:flex;gap:22px;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}
+.e-fields b{display:block;color:var(--txt);font-size:13px;margin-top:2px}
+.ctrl-r1{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px;max-width:620px}
+.d-btn{border:none;border-radius:6px;padding:9px 14px;font-size:15px;font-weight:600;color:#fff;cursor:pointer;background:#4e5058;transition:filter .12s,transform .08s}
+.d-btn:hover{filter:brightness(1.12)}
+.d-btn:active{transform:scale(.95)}
+.d-btn.b{background:var(--blurple)}
+.d-btn.g{background:var(--green)}
+.d-btn.r{background:var(--red)}
+.d-btn.sm{font-size:12.5px;padding:8px 12px}
+.vol-card{margin-top:12px;background:var(--card);border-radius:8px;padding:12px 14px;max-width:620px;border:1px solid var(--line)}
+.vol-h{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mut);margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--blurple);cursor:pointer}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.q-card{margin-top:12px;background:var(--card);border-radius:8px;padding:12px 14px;max-width:620px;border:1px solid var(--line);display:none}
+.q-item{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:5px;background:#232428;margin-top:5px;font-size:12.5px}
+#msg{margin-top:10px;font-size:12.5px;color:#93c5fd;min-height:18px;max-width:620px}
+</style></head><body><div class="app">
+  <aside class="rail" id="rail"></aside>
 
-<div class="row">
-  <select id="guildSel"><option value="">Đang tải server...</option></select>
-  <button onclick="loadGuilds()">Tải lại</button>
-</div>
-<div class="row" style="margin-top:8px">
-  <input id="apiKey" type="password" placeholder="QUANTRA_API_KEY">
-  <button class="blue" onclick="saveKey()">Lưu key</button>
-</div>
-
-<div class="card">
-  <div class="np">
-    <div class="np-tag" id="npStatus">Đang phát</div>
-    <div class="np-title" id="npTitle">Chưa chọn server hoặc không phát nhạc</div>
-    <div class="meta">
-      <div>Thời lượng<b id="npDur">--:--</b></div>
-      <div>Hàng đợi<b id="npQ">0 bài</b></div>
-      <div>Loop<b id="npLoop">Tắt</b></div>
+  <aside class="side">
+    <div class="side-h" id="srvName">Chọn server</div>
+    <div class="side-list">
+      <div class="cat">Phòng Voice (bấm để vào)</div>
+      <div id="vcList"><div style="padding:6px;color:var(--dim);font-size:12px">Đang tải...</div></div>
     </div>
-  </div>
-
-  <div class="ctrl-grid">
-    <button class="blue" onclick="ctrl('pause_resume')" title="Phát / Tạm dừng">⏯️</button>
-    <button class="blue" onclick="ctrl('skip')" title="Bỏ qua">⏭️</button>
-    <button id="btnLoop" onclick="ctrl('loop')" title="Lặp lại">🔁</button>
-    <button onclick="ctrl('shuffle')" title="Trộn bài">🔀</button>
-    <button class="red" onclick="ctrl('stop')" title="Dừng & rời phòng">⏹️</button>
-  </div>
-
-  <div class="ctrl-row2">
-    <button onclick="toggleQueue()">📜 Hàng đợi</button>
-    <button class="green" onclick="sleepTimer(30)">🌙 Ngủ 30p</button>
-    <button onclick="sleepTimer(60)">60p</button>
-    <button onclick="sleepTimer(0)">Huỷ hẹn</button>
-  </div>
-
-  <div class="vol-wrap">
-    <div class="vol-head"><span>Âm lượng</span><b id="volTxt">100%</b></div>
-    <input id="volRange" type="range" min="0" max="150" value="100" oninput="el('volTxt').textContent=this.value+'%'" onchange="setVol(this.value)">
-    <div class="presets">
-      <button onclick="setVol(15)">15% (ngủ)</button>
-      <button onclick="setVol(30)">30%</button>
-      <button onclick="setVol(50)">50%</button>
-      <button onclick="setVol(80)">80%</button>
-      <button onclick="setVol(100)">100%</button>
+    <div class="voice-bar">
+      <div class="vb-st off" id="vbStatus">Chưa vào voice</div>
+      <div class="vb-btns">
+        <button id="btnMute" onclick="toggleVoice('mute')" title="Tự tắt mic">Mic</button>
+        <button id="btnDeaf" onclick="toggleVoice('deaf')" title="Tự điếc">Deaf</button>
+        <button id="btnStay" onclick="ctrl('stay_247')" title="Treo 24/7">24/7</button>
+        <button onclick="ctrl('leave_voice')" title="Rời phòng">Rời</button>
+      </div>
     </div>
-  </div>
-  <div id="msg"></div>
-</div>
+  </aside>
 
-<div id="qCard" class="card" style="display:none">
-  <div style="font-size:12.5px;font-weight:600;color:#b5bac1">Hàng đợi sắp phát</div>
-  <div id="qList" style="margin-top:6px;font-size:12.5px;color:#9ca3af">Trống.</div>
-</div>
+  <main class="main">
+    <div class="top">
+      <b style="font-size:15.5px"># yêu-cầu-nhạc · Điều khiển trực tiếp</b>
+      <div class="nav"><a href="/owner/ai">AI Panel</a><a href="/owner/guilds">Server</a><button class="chip-btn" onclick="loadGuilds()">Làm mới</button></div>
+    </div>
+
+    <div class="key-row" style="max-width:620px">
+      <input id="apiKey" type="password" placeholder="Nhập QUANTRA_API_KEY để điều khiển">
+      <button class="d-btn b sm" onclick="saveKey()">Lưu key</button>
+    </div>
+
+    <div class="embed">
+      <div class="e-tag" id="npStatus">Đang phát</div>
+      <div class="e-title" id="npTitle">Chưa có bài nào đang phát</div>
+      <div class="e-fields">
+        <div>Thời lượng<b id="npDur">--:--</b></div>
+        <div>Hàng đợi<b id="npQ">0 bài</b></div>
+        <div>Loop<b id="npLoop">Tắt</b></div>
+        <div>Treo 24/7<b id="npStay">Tắt</b></div>
+      </div>
+    </div>
+
+    <div class="ctrl-r1">
+      <button class="d-btn b" onclick="ctrl('pause_resume')" title="Phát/Tạm dừng">⏯️</button>
+      <button class="d-btn b" onclick="ctrl('skip')" title="Bỏ qua">⏭️</button>
+      <button class="d-btn" id="btnLoop" onclick="ctrl('loop')" title="Loop">🔁</button>
+      <button class="d-btn" onclick="ctrl('shuffle')" title="Trộn bài">🔀</button>
+      <button class="d-btn r" onclick="ctrl('stop')" title="Dừng">⏹️</button>
+    </div>
+
+    <div class="ctrl-r1" style="margin-top:8px">
+      <button class="d-btn sm" onclick="toggleQueue()">📜 Hàng đợi</button>
+      <button class="d-btn g sm" onclick="ctrl('sleep',{minutes:30})">🌙 Ngủ 30p</button>
+      <button class="d-btn sm" onclick="ctrl('sleep',{minutes:60})">60p</button>
+      <button class="d-btn sm" onclick="ctrl('sleep',{minutes:0})">Huỷ hẹn</button>
+    </div>
+
+    <div class="vol-card">
+      <div class="vol-h"><span>Âm lượng nguồn phát (server-side)</span><b id="volTxt">100%</b></div>
+      <input id="volRange" type="range" min="0" max="200" value="100" oninput="el('volTxt').textContent=this.value+'%'" onchange="setVol(this.value)">
+      <div class="presets">
+        <button class="chip-btn" onclick="setVol(5)">5%</button>
+        <button class="chip-btn" onclick="setVol(15)">15% (ngủ)</button>
+        <button class="chip-btn" onclick="setVol(30)">30%</button>
+        <button class="chip-btn" onclick="setVol(50)">50%</button>
+        <button class="chip-btn" onclick="setVol(80)">80%</button>
+        <button class="chip-btn" onclick="setVol(100)">100%</button>
+        <button class="chip-btn" onclick="setVol(150)">150%</button>
+      </div>
+    </div>
+
+    <div id="msg"></div>
+
+    <div id="qCard" class="q-card">
+      <div style="font-size:12.5px;font-weight:700;color:var(--mut)">Hàng đợi sắp phát</div>
+      <div id="qList"></div>
+    </div>
+  </main>
 </div>
 <script>
 const K="qt_api_key";
 const el=id=>document.getElementById(id);
 el("apiKey").value=localStorage.getItem(K)||"";
-let lastVolDrag=0;
-function saveKey(){localStorage.setItem(K,el("apiKey").value.trim());el("msg").textContent="Đã lưu key.";}
-function fmtDur(s){if(!s||isNaN(s))return "--:--";s=Math.floor(s);const m=Math.floor(s/60),r=s%60;return m+":"+String(r).padStart(2,"0");}
-function toggleQueue(){const c=el("qCard");c.style.display=c.style.display==="none"?"block":"none";}
+let guilds=[],curGid="",lastVolDrag=0,curVoice={self_mute:false,self_deaf:false,stay_247:false};
+function saveKey(){localStorage.setItem(K,el("apiKey").value.trim());el("msg").textContent="Đã lưu key.";loadChannels();}
+function fmtDur(s){if(!s||isNaN(s))return "--:--";s=Math.floor(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function initials(n){return (n||"?").split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase();}
+function toggleQueue(){const c=el("qCard");c.style.display=c.style.display==="none"||!c.style.display?"block":"none";}
+function renderRail(){
+  el("rail").innerHTML=guilds.map(g=>`<button class="srv ${g.id===curGid?"active":""} ${g._playing?"live":""}" title="${g.name}" onclick="selectGuild('${g.id}')">${initials(g.name)}<span class="dot"></span></button>`).join("");
+}
+function selectGuild(id){
+  curGid=id;
+  const g=guilds.find(x=>x.id===id);
+  el("srvName").textContent=g?g.name:"Server";
+  renderRail();pollMusic();loadChannels();
+}
 async function loadGuilds(){
   try{
     const r=await fetch("/api/guilds");
     const d=await r.json();
-    const gs=(d.guilds||[]).sort((a,b)=>(b.member_count||0)-(a.member_count||0));
-    el("guildSel").innerHTML=gs.map(g=>`<option value="${g.id}">${g.name} (${g.member_count||0} mem)</option>`).join("");
-    pollMusic();
-  }catch(e){el("msg").textContent="Không tải được danh sách server.";}
+    guilds=(d.guilds||[]).sort((a,b)=>(b.member_count||0)-(a.member_count||0));
+    if(!curGid && guilds.length) curGid=guilds[0].id;
+    // Detect which guild is actively playing
+    await Promise.all(guilds.map(async g=>{
+      try{const mr=await fetch("/api/music/"+g.id);const md=await mr.json();g._playing=!!(md.playing||md.paused);}catch(_){}
+    }));
+    const live=guilds.find(g=>g._playing);
+    if(live && !guilds.find(g=>g.id===curGid && g._playing)) curGid=live.id;
+    const g=guilds.find(x=>x.id===curGid);
+    el("srvName").textContent=g?g.name:"Server";
+    renderRail();pollMusic();loadChannels();
+  }catch(e){el("msg").textContent="Không tải được server.";}
+}
+async function loadChannels(){
+  const key=localStorage.getItem(K)||"";
+  if(!curGid||!key)return;
+  try{
+    const r=await fetch("/api/music/"+curGid+"/control",{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":key},body:JSON.stringify({action:"list_channels"})});
+    const d=await r.json();
+    if(!d.ok)return;
+    curVoice=d.voice||curVoice;
+    renderVoiceState();
+    el("vcList").innerHTML=(d.channels||[]).map(c=>`<button class="vc-item ${curVoice.channel_id===c.id?"joined":""}" onclick="joinVoice('${c.id}')"><span>🔊 ${c.name}</span><span class="vc-badge">${c.members}</span></button>`).join("")||'<div style="padding:6px;color:var(--dim);font-size:12px">Không có phòng voice.</div>';
+  }catch(_){}
+}
+function renderVoiceState(){
+  const st=el("vbStatus");
+  if(curVoice.connected){st.textContent="Đang ở: "+curVoice.channel_name;st.classList.remove("off");}
+  else{st.textContent="Chưa vào voice";st.classList.add("off");}
+  el("btnMute").classList.toggle("on",!!curVoice.self_mute);
+  el("btnDeaf").classList.toggle("on",!!curVoice.self_deaf);
+  el("btnStay").classList.toggle("stay-on",!!curVoice.stay_247);
+  el("npStay").textContent=curVoice.stay_247?"Bật":"Tắt";
 }
 async function pollMusic(){
-  const gid=el("guildSel").value;
-  if(!gid)return;
+  if(!curGid)return;
   try{
-    const r=await fetch("/api/music/"+gid);
+    const r=await fetch("/api/music/"+curGid);
     const d=await r.json();
-    if(!d.ok){el("npStatus").textContent="Lỗi";return;}
+    if(!d.ok)return;
     el("npStatus").textContent=d.paused?"Tạm dừng":(d.playing?"Đang phát":"Không phát nhạc");
     el("npTitle").textContent=(d.current&&d.current.title)?d.current.title:"Chưa có bài nào đang phát";
     el("npDur").textContent=(d.current&&d.current.duration)?fmtDur(d.current.duration):"--:--";
     el("npQ").textContent=(d.queue_size||0)+" bài";
     const lp=d.loop;
     el("npLoop").textContent=lp?(typeof lp==="boolean"?"Bật":String(lp)):"Tắt";
-    el("btnLoop").classList.toggle("blue",!!lp && String(lp).toLowerCase()!=="off");
+    el("btnLoop").classList.toggle("b",!!lp && String(lp).toLowerCase()!=="off");
     if(d.volume!=null && Date.now()-lastVolDrag>1500){
       const vp=d.volume<=2?Math.round(d.volume*100):Math.round(d.volume);
       el("volRange").value=vp;el("volTxt").textContent=vp+"%";
     }
     const qs=d.queue||[];
-    el("qList").innerHTML=qs.length?qs.map((t,i)=>`<div class="q-item"><span>${i+1}. ${t.title||"?"}</span><span style="color:#9ca3af">${fmtDur(t.duration)}</span></div>`).join(""):"Hàng đợi trống.";
-  }catch(e){}
+    el("qList").innerHTML=qs.length?qs.map((t,i)=>`<div class="q-item"><span>${i+1}. ${t.title||"?"}</span><span style="color:var(--dim)">${fmtDur(t.duration)}</span></div>`).join(""):'<div style="color:var(--dim);font-size:12px">Trống.</div>';
+  }catch(_){}
 }
 async function ctrl(action,extra){
-  const gid=el("guildSel").value;
-  if(!gid)return;
-  const r=await fetch("/api/music/"+gid+"/control",{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":localStorage.getItem(K)||""},body:JSON.stringify(Object.assign({action},extra||{}))});
+  if(!curGid)return;
+  const r=await fetch("/api/music/"+curGid+"/control",{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":localStorage.getItem(K)||""},body:JSON.stringify(Object.assign({action},extra||{}))});
   const d=await r.json();
   el("msg").textContent=d.ok?(d.msg||("Đã chạy: "+action)):("Lỗi: "+(d.error||r.status));
-  setTimeout(pollMusic,350);
+  if(d.voice){curVoice=d.voice;renderVoiceState();}
+  if(d.stay_247!==undefined){curVoice.stay_247=d.stay_247;renderVoiceState();}
+  setTimeout(()=>{pollMusic();loadChannels();},350);
+}
+function joinVoice(cid){ctrl("join_voice",{channel_id:cid,self_deaf:true});}
+function toggleVoice(kind){
+  if(kind==="mute") ctrl("voice_state",{self_mute:!curVoice.self_mute,self_deaf:curVoice.self_deaf});
+  else ctrl("voice_state",{self_mute:curVoice.self_mute,self_deaf:!curVoice.self_deaf});
 }
 function setVol(v){lastVolDrag=Date.now();v=Number(v);el("volRange").value=v;el("volTxt").textContent=v+"%";ctrl("volume",{value:v});}
-function sleepTimer(mins){ctrl("sleep",{minutes:mins});}
-el("guildSel").addEventListener("change",pollMusic);
 loadGuilds();
 setInterval(pollMusic,3000);
 </script></body></html>"""

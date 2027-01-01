@@ -195,6 +195,7 @@ class CodeCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
+        if (message.content or "").lower().lstrip().startswith(("t!fileput", "t!fput")): return
         if not self.auto_apply_channel_id or message.channel.id != self.auto_apply_channel_id:
             return
         if message.author.bot or not self._is_owner_id(message.author.id):

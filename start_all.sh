@@ -1,4 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
+if pgrep -f "python.*main\.py" >/dev/null; then echo "[!] Bot dang chay roi, bo qua de khong bi trung!"; exit 0; fi
 cd /storage/emulated/0/quantra || exit 1
 termux-wake-lock 2>/dev/null || true
 echo -e "nameserver 1.1.1.1\nnameserver 8.8.8.8" > "$PREFIX/etc/resolv.conf"

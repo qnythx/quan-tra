@@ -873,6 +873,13 @@ setInterval(load,15000);
             except Exception:
                 return web.json_response({"ok": False, "error": "yt_dlp_missing"}, status=500)
 
+            # Auto-create native GuildPlayer via verified cog.get_player(guild) if missing
+            if player is None and cog and hasattr(cog, "get_player"):
+                try:
+                    player = cog.get_player(g)
+                except Exception:
+                    pass
+
             # Native MusicCog hook for Spotify (track / album / playlist) using verified _play_spotify(ctx, player, url)
             if ("spotify.com/" in query or "spotify.link/" in query) and cog and hasattr(cog, "_play_spotify"):
                 if player is not None:
@@ -903,9 +910,15 @@ setInterval(load,15000);
                             return await self.send(content=content, **kw)
 
                     ch_obj_ref = getattr(player, "text_channel", None) or next(
+                        (c for c in g.text_channels if "nhạc" in c.name.lower() or "music" in c.name.lower()),
+                        None,
+                    ) or next(
                         (c for c in g.text_channels if c.permissions_for(g.me).send_messages),
                         None,
                     )
+                    if ch_obj_ref and not getattr(player, "text_channel", None):
+                        try: player.text_channel = ch_obj_ref
+                        except Exception: pass
                     wctx = _WebCtx(bot, g, ch_obj_ref)
                     try:
                         await cog._play_spotify(wctx, player, query)

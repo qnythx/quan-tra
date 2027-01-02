@@ -873,6 +873,55 @@ setInterval(load,15000);
             except Exception:
                 return web.json_response({"ok": False, "error": "yt_dlp_missing"}, status=500)
 
+            # Native MusicCog hook for Spotify (track / album / playlist) using verified _play_spotify(ctx, player, url)
+            if ("spotify.com/" in query or "spotify.link/" in query) and cog and hasattr(cog, "_play_spotify"):
+                if player is not None:
+                    class _WebMsg:
+                        def __init__(self):
+                            self.content = ""
+                        async def edit(self, content=None, **kw):
+                            if content:
+                                self.content = str(content)
+                            return self
+                        async def delete(self):
+                            return None
+
+                    class _WebCtx:
+                        def __init__(self, bot_obj, guild_obj, ch_obj):
+                            self.bot = bot_obj
+                            self.guild = guild_obj
+                            self.channel = ch_obj
+                            self.author = guild_obj.me
+                        async def send(self, content=None, **kw):
+                            if ch_obj_ref and content:
+                                try:
+                                    return await ch_obj_ref.send(content=content, **kw)
+                                except Exception:
+                                    pass
+                            return _WebMsg()
+                        async def reply(self, content=None, **kw):
+                            return await self.send(content=content, **kw)
+
+                    ch_obj_ref = getattr(player, "text_channel", None) or next(
+                        (c for c in g.text_channels if c.permissions_for(g.me).send_messages),
+                        None,
+                    )
+                    wctx = _WebCtx(bot, g, ch_obj_ref)
+                    try:
+                        await cog._play_spotify(wctx, player, query)
+                        return web.json_response({
+                            "ok": True,
+                            "action": act,
+                            "native_spotify": True,
+                            "queue_size": len(list(getattr(player, "queue", []) or [])),
+                            "voice": _voice_info(),
+                            "msg": "Đã nạp Spotify vào hàng chờ (đồng bộ MusicCog)!",
+                        })
+                    except Exception as e:
+                        return web.json_response({"ok": False, "error": f"spotify_failed: {e}"}, status=500)
+                else:
+                    return web.json_response({"ok": False, "error": "Chưa có player Spotify cho server này — hãy phát 1 bài bất kỳ bằng Discord trước để tạo player."}, status=400)
+
             # Auto-resolve Spotify track links via public oEmbed -> YouTube search
             if "open.spotify.com/track/" in query or "spotify.link/" in query:
                 try:
@@ -1306,7 +1355,7 @@ input[type=range]{width:100%;accent-color:var(--blurple);cursor:pointer}
 
     <div class="composer">
       <form class="comp-inner" onsubmit="event.preventDefault();playFromInput()">
-        <input id="playInput" type="text" placeholder="Dán link YouTube, Spotify track hoặc gõ tên bài hát...">
+        <input id="playInput" type="text" placeholder="Dán link YouTube, playlist Spotify hoặc tên bài hát...">
         <button class="d-btn b" type="submit" style="padding:6px 14px;font-size:13px">Phát</button>
       </form>
     </div>

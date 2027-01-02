@@ -820,13 +820,15 @@ setInterval(load,15000);
                 return {"connected": False, "channel_id": None, "channel_name": None, "self_mute": False, "self_deaf": False, "stay_247": gid in _music_stay_247}
             me = g.me
             vs = getattr(me, "voice", None) if me else None
+            ao = getattr(cog, "always_on_guilds", None) if cog else None
+            is_stay = (gid in ao) if isinstance(ao, (set, list, dict)) else (gid in _music_stay_247)
             return {
                 "connected": True,
                 "channel_id": str(vc.channel.id),
                 "channel_name": vc.channel.name,
                 "self_mute": bool(vs and vs.self_mute),
                 "self_deaf": bool(vs and vs.self_deaf),
-                "stay_247": gid in _music_stay_247,
+                "stay_247": is_stay,
             }
 
         if act == "list_channels":
@@ -871,6 +873,19 @@ setInterval(load,15000);
             except Exception:
                 return web.json_response({"ok": False, "error": "yt_dlp_missing"}, status=500)
 
+            # Auto-resolve Spotify track links via public oEmbed -> YouTube search
+            if "open.spotify.com/track/" in query or "spotify.link/" in query:
+                try:
+                    import urllib.parse, urllib.request, json as _json
+                    oe_url = "https://open.spotify.com/oembed?url=" + urllib.parse.quote(query, safe="")
+                    with urllib.request.urlopen(oe_url, timeout=6) as resp:
+                        oe = _json.loads(resp.read().decode("utf-8", "ignore"))
+                    sp_title = (oe.get("title") or "").strip()
+                    if sp_title:
+                        query = f"ytsearch1:{sp_title} audio"
+                except Exception:
+                    return web.json_response({"ok": False, "error": "Link Spotify không lấy được tên bài — hãy dán tên bài hát hoặc link YouTube."}, status=400)
+
             def _extract(q_str: str):
                 opts = {
                     "format": "bestaudio/best",
@@ -896,12 +911,34 @@ setInterval(load,15000);
                 loop = asyncio.get_running_loop()
                 track = await loop.run_in_executor(None, _extract, query)
             except Exception as e:
-                return web.json_response({"ok": False, "error": f"extract_failed: {e}"}, status=500)
+                em = str(e)
+                if "DRM" in em:
+                    em = "Trang này có khoá DRM (như Spotify/Apple Music) nên không phát trực tiếp được — hãy gõ tên bài hát hoặc dán link YouTube."
+                return web.json_response({"ok": False, "error": em}, status=500)
 
             if not track.get("url"):
                 return web.json_response({"ok": False, "error": "stream_url_empty"}, status=500)
 
-            # Play immediately (fast audio-only ffmpeg reconnect options)
+            # Prefer native MusicCog player.enqueue + start_next for full auto-next, embed & lyrics sync!
+            if player is not None and hasattr(player, "enqueue") and hasattr(player, "start_next"):
+                import inspect
+                try:
+                    if hasattr(cog, "_clean_song_query"):
+                        track["title"] = track.get("title") or query
+                    if inspect.iscoroutinefunction(player.enqueue):
+                        await player.enqueue(track)
+                    else:
+                        player.enqueue(track)
+                    if not vc.is_playing() and not vc.is_paused():
+                        if inspect.iscoroutinefunction(player.start_next):
+                            await player.start_next()
+                        else:
+                            player.start_next()
+                    return web.json_response({"ok": True, "action": act, "track": track, "native": True, "voice": _voice_info(), "msg": f"Đã thêm (native): {track['title']}"})
+                except Exception:
+                    pass
+
+            # Fallback: play immediately (fast audio-only ffmpeg reconnect options)
             ff_opts = {
                 "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
                 "options": "-vn",
@@ -950,14 +987,25 @@ setInterval(load,15000);
                 return web.json_response({"ok": False, "error": str(e)}, status=500)
 
         if act == "stay_247":
+            ao = getattr(cog, "always_on_guilds", None) if cog else None
+            if isinstance(ao, set):
+                if gid in ao:
+                    ao.discard(gid)
+                    _music_stay_247.discard(gid)
+                    if player and hasattr(player, "schedule_idle_disconnect"):
+                        try: player.schedule_idle_disconnect()
+                        except Exception: pass
+                    return web.json_response({"ok": True, "stay_247": False, "msg": "Đã tắt treo voice 24/7"})
+                ao.add(gid)
+                _music_stay_247.add(gid)
+                if player and hasattr(player, "cancel_idle"):
+                    try: player.cancel_idle()
+                    except Exception: pass
+                return web.json_response({"ok": True, "stay_247": True, "msg": "Đã bật treo voice 24/7 (đồng bộ MusicCog)"})
             if gid in _music_stay_247:
                 _music_stay_247.discard(gid)
-                if player is not None and hasattr(player, "stay_247"):
-                    player.stay_247 = False
                 return web.json_response({"ok": True, "stay_247": False, "msg": "Đã tắt treo voice 24/7"})
             _music_stay_247.add(gid)
-            if player is not None and hasattr(player, "stay_247"):
-                player.stay_247 = True
             return web.json_response({"ok": True, "stay_247": True, "msg": "Đã bật treo voice 24/7"})
 
         if act == "pause_resume":
@@ -965,15 +1013,24 @@ setInterval(load,15000);
                 return web.json_response({"ok": False, "error": "not_in_voice"}, status=400)
             if vc.is_playing():
                 vc.pause()
+                if player and hasattr(player, "mark_paused"):
+                    try: player.mark_paused()
+                    except Exception: pass
                 return web.json_response({"ok": True, "action": act, "paused": True})
             elif vc.is_paused():
                 vc.resume()
+                if player and hasattr(player, "mark_resumed"):
+                    try: player.mark_resumed()
+                    except Exception: pass
                 return web.json_response({"ok": True, "action": act, "paused": False})
             return web.json_response({"ok": False, "error": "nothing_playing"}, status=400)
 
         if act == "skip":
             if not vc:
                 return web.json_response({"ok": False, "error": "not_in_voice"}, status=400)
+            if player and hasattr(player, "manual_skip"):
+                try: player.manual_skip = True
+                except Exception: pass
             vc.stop()
             return web.json_response({"ok": True, "action": act})
 
@@ -998,12 +1055,22 @@ setInterval(load,15000);
         if act == "loop":
             if not player:
                 return web.json_response({"ok": False, "error": "no_player"}, status=400)
+            if hasattr(player, "loop_one") and hasattr(player, "loop_queue"):
+                if not player.loop_one and not player.loop_queue:
+                    player.loop_one = True
+                    mode = "track"
+                elif player.loop_one:
+                    player.loop_one = False
+                    player.loop_queue = True
+                    mode = "queue"
+                else:
+                    player.loop_one = False
+                    player.loop_queue = False
+                    mode = False
+                return web.json_response({"ok": True, "action": act, "loop": mode, "msg": "Loop: " + ("Bài hiện tại" if mode == "track" else ("Cả hàng đợi" if mode == "queue" else "Tắt"))})
             cur_loop = getattr(player, "loop", False)
-            new_loop = (not cur_loop) if isinstance(cur_loop, bool) else (str(cur_loop).lower() in ("off", "none", ""))
-            try:
-                player.loop = new_loop
-            except Exception as e:
-                return web.json_response({"ok": False, "error": str(e)}, status=500)
+            new_loop = not cur_loop
+            player.loop = new_loop
             return web.json_response({"ok": True, "action": act, "loop": new_loop})
 
         if act == "shuffle":
@@ -1239,7 +1306,7 @@ input[type=range]{width:100%;accent-color:var(--blurple);cursor:pointer}
 
     <div class="composer">
       <form class="comp-inner" onsubmit="event.preventDefault();playFromInput()">
-        <input id="playInput" type="text" placeholder="Dán link YouTube hoặc tên bài hát để tự vào voice &amp; phát...">
+        <input id="playInput" type="text" placeholder="Dán link YouTube, Spotify track hoặc gõ tên bài hát...">
         <button class="d-btn b" type="submit" style="padding:6px 14px;font-size:13px">Phát</button>
       </form>
     </div>
